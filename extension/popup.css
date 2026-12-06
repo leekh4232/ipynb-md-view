@@ -1,0 +1,23 @@
+:root {
+  --ink: #1c2333; --sub: #5a6478; --line: #dde1ea; --panel: #f7f8fb; --accent: #3b4cca; --teacher: #b7791f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #e4e6ec; --sub: #a2aabb; --line: #262b36; --panel: #111319; --accent: #8c9cff; --teacher: #f0b44c; color-scheme: dark; }
+  body { background: #14171f; }
+}
+body { width: 300px; margin: 0; padding: 14px; font: 13px/1.45 "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif; color: var(--ink); background: #fff; }
+header { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+header img { width: 34px; height: 34px; border-radius: 8px; }
+header b { display: block; font-size: 14px; }
+small { display: block; color: var(--sub); font-size: 11.5px; }
+.open { width: 100%; height: 36px; margin-bottom: 8px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; }
+.row b { font-size: 13px; }
+input[type="checkbox"] { appearance: none; flex: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background-color .15s; margin: 0; }
+input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+input[type="checkbox"]:checked { background: var(--accent); }
+#teacherMode:checked { background: var(--teacher); }
+input[type="checkbox"]:checked::after { transform: translateX(14px); }
+.warn { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(183,121,31,.12); color: var(--ink); font-size: 12px; }
+.warn button { display: block; margin-top: 8px; padding: 6px 10px; border: 1px solid var(--teacher); border-radius: 7px; background: transparent; color: var(--teacher); font: inherit; font-weight: 700; cursor: pointer; }

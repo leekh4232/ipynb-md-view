@@ -1,0 +1,743 @@
+// The viewer page: renders a .ipynb / .md file with NotePDF's renderer and
+// sheets, and adds the outline sidebar, the minimap, theme and font controls
+// and PDF export (plain or with an instructor mark in Teacher Mode).
+import { renderMarkdown, renderNotebook } from './vendor/render.js';
+import { DEFAULTS, MARKS, loadSettings, saveSettings } from './settings.js';
+
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const viewer = $('v-viewer');
+const doc = $('v-doc');
+const toc = $('v-toc');
+const filter = $('v-toc-filter');
+const minimap = $('v-minimap');
+const mmContent = $('v-mm-content');
+const mmView = $('v-mm-view');
+
+const FONT_STEPS = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.75, 2];
+const BASE_FONT_PX = 16; // NotePDF's baseFontSize
+const BASE_DOC_W = 860; // document column at the original size
+const POLL_MS = 1000;
+// PDF page: A4 with NotePDF's 48 px (0.5 in) margin and running header/footer.
+const PAGE = { paperWidth: 8.27, paperHeight: 11.69, margin: 0.5 };
+// Single quotes only: it goes inside a style="..." attribute.
+const RUNNING = "font-size:10px;color:#909090;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;";
+
+let settings = { ...DEFAULTS };
+let source = null; // { name, kind: 'ipynb' | 'md', url?: file URL, text }
+let headings = [];
+let links = [];
+let current = -1;
+const imageCache = new Map(); // file URL -> blob URL
+
+// ---------- settings ----------
+
+function applyTheme(theme) {
+  root.dataset.viewerTheme = theme;
+  root.dataset.mdrTheme = theme;
+  document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('is-on', b.dataset.theme === theme));
+}
+
+function applyFont(scale) {
+  root.style.fontSize = `${BASE_FONT_PX * scale}px`;
+  root.style.setProperty('--v-doc-w', `${Math.round(BASE_DOC_W * Math.min(scale, 1.6))}px`);
+  $('v-font-reset').textContent = scale === 1 ? '원본' : `${Math.round(scale * 100)}%`;
+  $('v-font-down').disabled = scale <= FONT_STEPS[0];
+  $('v-font-up').disabled = scale >= FONT_STEPS[FONT_STEPS.length - 1];
+}
+
+function applyPanels() {
+  document.body.classList.toggle('v-left-open', settings.leftOpen);
+  document.body.classList.toggle('v-right-open', settings.rightOpen);
+  $('v-toggle-left').setAttribute('aria-pressed', String(settings.leftOpen));
+  $('v-toggle-right').setAttribute('aria-pressed', String(settings.rightOpen));
+}
+
+function applyTeacher() {
+  $('v-teacher').setAttribute('aria-checked', String(settings.teacherMode));
+  $('v-teacher-pdf-wrap').hidden = !settings.teacherMode;
+  if (!settings.teacherMode) closeMarkMenu();
+}
+
+function applyAll() {
+  applyTheme(settings.theme);
+  applyFont(settings.fontScale);
+  applyPanels();
+  applyTeacher();
+}
+
+function update(values) {
+  Object.assign(settings, values);
+  void saveSettings(values);
+}
+
+// Keeps the reading position when the layout width changes.
+function keepPlace(change) {
+  const ratio = viewer.scrollHeight > viewer.clientHeight ? viewer.scrollTop / (viewer.scrollHeight - viewer.clientHeight) : 0;
+  change();
+  requestAnimationFrame(() => {
+    viewer.scrollTop = ratio * (viewer.scrollHeight - viewer.clientHeight);
+    refreshMinimap();
+  });
+}
+
+document.querySelectorAll('[data-theme]').forEach((button) =>
+  button.addEventListener('click', () => {
+    update({ theme: button.dataset.theme });
+    applyTheme(settings.theme);
+  })
+);
+$('v-font-down').addEventListener('click', () => stepFont(-1));
+$('v-font-up').addEventListener('click', () => stepFont(1));
+$('v-font-reset').addEventListener('click', () => setFont(1));
+
+function stepFont(direction) {
+  const at = FONT_STEPS.indexOf(settings.fontScale);
+  const index = at < 0 ? FONT_STEPS.indexOf(1) : at;
+  setFont(FONT_STEPS[Math.max(0, Math.min(FONT_STEPS.length - 1, index + direction))]);
+}
+
+function setFont(scale) {
+  if (scale === settings.fontScale) return;
+  update({ fontScale: scale });
+  keepPlace(() => applyFont(scale));
+}
+
+$('v-toggle-left').addEventListener('click', () => {
+  update({ leftOpen: !settings.leftOpen });
+  keepPlace(applyPanels);
+});
+$('v-toggle-right').addEventListener('click', () => {
+  update({ rightOpen: !settings.rightOpen });
+  keepPlace(applyPanels);
+});
+$('v-teacher').addEventListener('click', () => {
+  update({ teacherMode: !settings.teacherMode });
+  applyTeacher();
+  toast(settings.teacherMode ? 'Teacher Mode를 켰습니다. 강사 PDF 단추로 강사 마크를 넣을 수 있습니다' : 'Teacher Mode를 껐습니다');
+});
+
+// The popup changes the same settings.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  for (const [key, { newValue }] of Object.entries(changes)) settings[key] = newValue;
+  applyAll();
+});
+
+// ---------- loading ----------
+
+// file:// URLs are read with XHR: fetch() does not support the file scheme.
+function readFileUrl(url, type = 'text') {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url);
+    xhr.responseType = type;
+    xhr.onload = () => (xhr.status === 0 || xhr.status === 200 ? resolve(xhr.response) : reject(new Error(`HTTP ${xhr.status}`)));
+    xhr.onerror = () => reject(new Error('읽을 수 없음'));
+    xhr.send();
+  });
+}
+
+function kindOf(name) {
+  return /\.ipynb$/i.test(name) ? 'ipynb' : 'md';
+}
+
+async function openUrl(url) {
+  const name = decodeURIComponent(new URL(url).pathname.split('/').pop() || url);
+  try {
+    const text = await readFileUrl(url);
+    show({ name, kind: kindOf(name), url, text }, true);
+    startPolling();
+  } catch {
+    const allowed = await chrome.extension.isAllowedFileSchemeAccess();
+    showEmpty(
+      allowed
+        ? `${name} 파일을 읽지 못했습니다. 경로를 확인해 주세요`
+        : '파일을 열려면 chrome://extensions 에서 이 확장의 「세부정보 → 파일 URL에 대한 액세스 허용」을 켜 주세요. 그 전에는 파일을 이 창에 끌어다 놓아 볼 수 있습니다'
+    );
+  }
+}
+
+function openLocalFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    stopPolling();
+    show({ name: file.name, kind: kindOf(file.name), text: String(reader.result) }, false);
+  };
+  reader.readAsText(file);
+}
+
+function showEmpty(hint = '') {
+  document.body.classList.add('v-no-doc');
+  $('v-empty').hidden = false;
+  $('v-hint').textContent = hint;
+  $('v-pdf').disabled = true;
+  $('v-teacher-pdf').disabled = true;
+  buildToc();
+  refreshMinimap();
+}
+
+// ---------- rendering ----------
+
+function show(next, restoreScroll) {
+  const sameFile = source && next.url && source.url === next.url;
+  const scroll = sameFile ? viewer.scrollTop : restoreScroll ? savedScroll(next.url) : 0;
+  source = next;
+  document.title = next.name;
+  $('v-filename').textContent = next.name;
+  const kind = $('v-kind');
+  kind.hidden = false;
+  kind.textContent = next.kind === 'ipynb' ? 'Notebook' : 'Markdown';
+  kind.classList.toggle('is-md', next.kind === 'md');
+  $('v-live').hidden = !next.url;
+
+  let meta = [];
+  try {
+    let html;
+    if (next.kind === 'ipynb') {
+      const nb = JSON.parse(next.text);
+      html = renderNotebook(nb);
+      meta = notebookMeta(nb);
+    } else {
+      html = renderMarkdown(next.text);
+      meta = markdownMeta(next.text);
+    }
+    doc.replaceChildren(holdImages(html));
+  } catch (error) {
+    doc.innerHTML = `<h2>파일을 그리지 못했습니다</h2><pre>${escapeHtml(String(error?.message ?? error))}</pre>`;
+  }
+  $('v-meta').innerHTML = meta.map(([label, value]) => `<span class="v-chip">${label} <b>${value}</b></span>`).join('');
+
+  document.body.classList.remove('v-no-doc');
+  $('v-empty').hidden = true;
+  $('v-pdf').disabled = false;
+  $('v-teacher-pdf').disabled = false;
+
+  fixLinks();
+  buildToc();
+  viewer.scrollTop = scroll;
+  onScroll();
+  refreshMinimap();
+  void resolveImages().then(refreshMinimap);
+}
+
+function notebookMeta(nb) {
+  const cells = nb.cells ?? [];
+  const count = (type) => cells.filter((c) => c.cell_type === type).length;
+  const kernel = nb.metadata?.kernelspec?.display_name ?? nb.metadata?.language_info?.name;
+  return [
+    ['마크다운', count('markdown')],
+    ['코드', count('code')],
+    ...(kernel ? [['커널', escapeHtml(kernel)]] : []),
+  ];
+}
+
+function markdownMeta(text) {
+  const chars = text.replace(/\s/g, '').length;
+  return [
+    ['글자', chars.toLocaleString('ko-KR')],
+    ['읽는 시간', `약 ${Math.max(1, Math.round(chars / 500))}분`],
+  ];
+}
+
+// Headings get GitHub-style ids so in-document links (#제목) work; links to
+// other .ipynb / .md files open in the viewer.
+function fixLinks() {
+  const used = new Map();
+  doc.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
+    if (h.id) return;
+    const base =
+      h.textContent
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+        .replace(/\s+/g, '-') || 'section';
+    const n = used.get(base) ?? 0;
+    used.set(base, n + 1);
+    h.id = n ? `${base}-${n}` : base;
+  });
+  doc.querySelectorAll('a[href]').forEach((a) => {
+    const href = a.getAttribute('href');
+    if (href.startsWith('#')) return;
+    if (/^(https?:|mailto:)/i.test(href)) {
+      a.target = '_blank';
+      a.rel = 'noopener';
+      return;
+    }
+    if (!source.url) return;
+    try {
+      const url = new URL(href, source.url);
+      if (url.protocol === 'file:' && /\.(ipynb|md|markdown)$/i.test(url.pathname)) {
+        a.href = `viewer.html?file=${encodeURIComponent(url.href.split('#')[0])}`;
+      } else {
+        a.href = url.href;
+      }
+    } catch {
+      // leave it
+    }
+  });
+}
+
+doc.addEventListener('click', (event) => {
+  const a = event.target.closest?.('a[href^="#"]');
+  if (!a) return;
+  event.preventDefault();
+  const id = decodeURIComponent(a.getAttribute('href').slice(1));
+  const target = document.getElementById(id) ?? document.getElementById(id.toLowerCase());
+  if (target && doc.contains(target)) scrollToElement(target);
+});
+
+// Parsed in a <template> so relative image paths are not requested from the
+// extension's own folder; they wait in data-src until resolveImages.
+function holdImages(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  template.content.querySelectorAll('img[src]').forEach((img) => {
+    const raw = img.getAttribute('src');
+    if (/^(data:|blob:|https?:)/i.test(raw)) return;
+    const cached = source?.url ? cachedImage(raw) : null;
+    img.dataset.src = raw;
+    if (cached) img.setAttribute('src', cached);
+    else img.removeAttribute('src');
+  });
+  return template.content;
+}
+
+function cachedImage(raw) {
+  try {
+    return imageCache.get(new URL(raw, source.url).href) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Images next to the file: an extension page may not load file:// URLs
+// directly, so they are read with XHR and shown as blob: URLs.
+async function resolveImages() {
+  if (!source?.url) return;
+  const jobs = [...doc.querySelectorAll('img[data-src]')].map(async (img) => {
+    const raw = img.dataset.src;
+    let url;
+    try {
+      url = new URL(raw, source.url);
+    } catch {
+      return;
+    }
+    if (url.protocol !== 'file:') return;
+    try {
+      if (!imageCache.has(url.href)) {
+        imageCache.set(url.href, URL.createObjectURL(await readFileUrl(url.href, 'blob')));
+      }
+      img.src = imageCache.get(url.href);
+      await img.decode().catch(() => {});
+    } catch {
+      img.alt = img.alt || raw;
+    }
+  });
+  await Promise.all(jobs);
+}
+
+// ---------- live reload ----------
+
+let poll = 0;
+function startPolling() {
+  stopPolling();
+  poll = setInterval(async () => {
+    if (!source?.url || document.hidden) return;
+    try {
+      const text = await readFileUrl(source.url);
+      if (text !== source.text) {
+        show({ ...source, text }, false);
+        const live = $('v-live');
+        live.classList.remove('is-flash');
+        void live.offsetWidth;
+        live.classList.add('is-flash');
+      }
+    } catch {
+      // the file may be mid-save; try again next time
+    }
+  }, POLL_MS);
+}
+function stopPolling() {
+  clearInterval(poll);
+}
+
+function savedScroll(url) {
+  try {
+    return Number(sessionStorage.getItem(`scroll:${url}`)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// ---------- outline (left) ----------
+
+function buildToc() {
+  toc.textContent = '';
+  current = -1;
+  headings = source ? [...doc.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.textContent.trim()) : [];
+  const minLevel = headings.reduce((m, h) => Math.min(m, Number(h.tagName[1])), 6);
+  links = headings.map((h) => {
+    const level = Number(h.tagName[1]);
+    const a = document.createElement('a');
+    a.textContent = h.textContent.trim();
+    a.title = a.textContent;
+    a.dataset.level = String(level - minLevel + 1);
+    a.dataset.depth = String(level - minLevel);
+    a.style.setProperty('--depth', String(level - minLevel));
+    a.addEventListener('click', () => scrollToElement(h));
+    toc.appendChild(a);
+    return a;
+  });
+  $('v-toc-count').textContent = String(headings.length);
+  if (links.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'v-toc-empty';
+    empty.textContent = source ? '제목이 없습니다' : '문서를 열면 목차가 보입니다';
+    toc.appendChild(empty);
+  }
+  applyFilter();
+}
+
+function applyFilter() {
+  const query = filter.value.trim().toLowerCase();
+  links.forEach((a, i) => {
+    const text = headings[i].textContent.trim();
+    const at = query ? text.toLowerCase().indexOf(query) : -1;
+    a.hidden = Boolean(query) && at < 0;
+    a.style.setProperty('--depth', query ? '0' : a.dataset.depth);
+    if (at >= 0) {
+      a.innerHTML = `${escapeHtml(text.slice(0, at))}<mark>${escapeHtml(text.slice(at, at + query.length))}</mark>${escapeHtml(text.slice(at + query.length))}`;
+    } else {
+      a.textContent = text;
+    }
+  });
+}
+filter.addEventListener('input', applyFilter);
+filter.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    filter.value = '';
+    applyFilter();
+  } else if (event.key === 'Enter') {
+    const first = links.find((a) => !a.hidden);
+    first?.click();
+  }
+});
+
+function scrollToElement(el) {
+  const top = el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + viewer.scrollTop;
+  viewer.scrollTo({ top: Math.max(0, top - 16), behavior: 'smooth' });
+  el.classList.remove('v-flash-target');
+  void el.offsetWidth;
+  el.classList.add('v-flash-target');
+}
+
+// The current heading is the last one whose top has passed the top quarter of
+// the viewer; at the very bottom it is the last visible heading. Its parent
+// headings are marked as the trail.
+function markCurrent() {
+  if (headings.length === 0) return;
+  const viewTop = viewer.getBoundingClientRect().top;
+  const line = viewTop + Math.min(140, viewer.clientHeight / 4);
+  let index = 0;
+  headings.forEach((h, i) => {
+    if (h.getBoundingClientRect().top <= line) index = i;
+  });
+  if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 2) {
+    for (let i = headings.length - 1; i > index; i--) {
+      if (headings[i].getBoundingClientRect().top < viewTop + viewer.clientHeight) {
+        index = i;
+        break;
+      }
+    }
+  }
+  if (index === current) return;
+  current = index;
+  links.forEach((a) => a.classList.remove('is-current', 'is-trail'));
+  links[index].classList.add('is-current');
+  let level = Number(headings[index].tagName[1]);
+  for (let i = index - 1; i >= 0 && level > 1; i--) {
+    const l = Number(headings[i].tagName[1]);
+    if (l < level) {
+      links[i].classList.add('is-trail');
+      level = l;
+    }
+  }
+  const a = links[index];
+  if (!a.hidden && (a.offsetTop < toc.scrollTop + 8 || a.offsetTop + a.offsetHeight > toc.scrollTop + toc.clientHeight - 8)) {
+    toc.scrollTo({ top: a.offsetTop - toc.clientHeight / 3, behavior: 'smooth' });
+  }
+}
+
+// ---------- minimap (right) ----------
+
+let mmScale = 0;
+let mmOffset = 0;
+
+// A scaled copy of the document. Rebuilt after each render and layout change.
+function refreshMinimap() {
+  if (!source || !settings.rightOpen) {
+    mmContent.textContent = '';
+    mmView.hidden = true;
+    return;
+  }
+  const width = doc.offsetWidth;
+  if (!width) return;
+  mmContent.innerHTML = `<article class="mdr-content">${doc.innerHTML}</article>`;
+  mmContent.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+  mmContent.style.width = `${width}px`;
+  mmScale = minimap.clientWidth / width;
+  mmContent.style.transform = `scale(${mmScale})`;
+  mmView.hidden = false;
+  syncMinimap();
+}
+
+function docBox() {
+  const top = doc.getBoundingClientRect().top - viewer.getBoundingClientRect().top + viewer.scrollTop;
+  return { top, height: doc.offsetHeight };
+}
+
+function syncMinimap() {
+  if (!mmScale || mmView.hidden) return;
+  const { top, height } = docBox();
+  const mapH = height * mmScale;
+  const room = minimap.clientHeight;
+  const range = viewer.scrollHeight - viewer.clientHeight;
+  const progress = range > 0 ? viewer.scrollTop / range : 0;
+  mmOffset = mapH > room ? progress * (mapH - room) : 0;
+  mmContent.style.top = `${-mmOffset}px`;
+  mmView.style.top = `${(viewer.scrollTop - top) * mmScale - mmOffset}px`;
+  mmView.style.height = `${viewer.clientHeight * mmScale}px`;
+}
+
+function minimapToScroll(y) {
+  const { top } = docBox();
+  return (y + mmOffset) / mmScale + top - viewer.clientHeight / 2;
+}
+
+minimap.addEventListener('pointerdown', (event) => {
+  if (!mmScale) return;
+  event.preventDefault();
+  const rect = minimap.getBoundingClientRect();
+  const onView = event.target === mmView;
+  if (!onView) viewer.scrollTop = minimapToScroll(event.clientY - rect.top);
+  const startY = event.clientY;
+  const startScroll = viewer.scrollTop;
+  const { height } = docBox();
+  const mapH = height * mmScale;
+  const room = minimap.clientHeight;
+  const range = viewer.scrollHeight - viewer.clientHeight;
+  // Dragging the frame moves the document as if the whole map fit the panel.
+  const perPx = mapH > room ? range / Math.max(1, room - viewer.clientHeight * mmScale) : 1 / mmScale;
+  minimap.classList.add('is-dragging');
+  minimap.setPointerCapture(event.pointerId);
+  const move = (e) => {
+    viewer.scrollTop = startScroll + (e.clientY - startY) * perPx;
+  };
+  const up = () => {
+    minimap.classList.remove('is-dragging');
+    minimap.removeEventListener('pointermove', move);
+    minimap.removeEventListener('pointerup', up);
+    minimap.removeEventListener('pointercancel', up);
+  };
+  minimap.addEventListener('pointermove', move);
+  minimap.addEventListener('pointerup', up);
+  minimap.addEventListener('pointercancel', up);
+});
+minimap.addEventListener('wheel', (event) => {
+  viewer.scrollTop += event.deltaY;
+}, { passive: true });
+
+// ---------- scrolling ----------
+
+let ticking = false;
+function onScroll() {
+  const range = viewer.scrollHeight - viewer.clientHeight;
+  $('v-progress').firstElementChild.style.width = `${range > 0 ? (viewer.scrollTop / range) * 100 : 0}%`;
+  markCurrent();
+  syncMinimap();
+  if (source?.url) {
+    try {
+      sessionStorage.setItem(`scroll:${source.url}`, String(Math.round(viewer.scrollTop)));
+    } catch {
+      // storage may be unavailable
+    }
+  }
+}
+viewer.addEventListener('scroll', () => {
+  if (ticking) return;
+  ticking = true;
+  requestAnimationFrame(() => {
+    ticking = false;
+    onScroll();
+  });
+});
+let resizeTimer = 0;
+new ResizeObserver(() => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(refreshMinimap, 120);
+}).observe(viewer);
+
+// ---------- PDF ----------
+
+const markMenu = $('v-mark-menu');
+function buildMarkMenu() {
+  markMenu.innerHTML =
+    '<div class="v-menu-title">강사 마크를 모든 페이지 오른쪽 위에 넣습니다</div>' +
+    MARKS.map(
+      (m) =>
+        `<button role="menuitem" data-mark="${m.mark}"><img class="v-mark-img" src="media/marks/${m.mark}.png" alt="" />` +
+        `<span class="v-mark-text"><b>${m.label}</b><small>${m.description}</small></span></button>`
+    ).join('');
+  markMenu.querySelectorAll('[data-mark]').forEach((b) =>
+    b.addEventListener('click', () => {
+      closeMarkMenu();
+      update({ mark: b.dataset.mark });
+      void exportPdf(b.dataset.mark);
+    })
+  );
+}
+function closeMarkMenu() {
+  markMenu.hidden = true;
+  $('v-teacher-pdf').setAttribute('aria-expanded', 'false');
+}
+$('v-teacher-pdf').addEventListener('click', (event) => {
+  event.stopPropagation();
+  const open = markMenu.hidden;
+  markMenu.hidden = !open;
+  $('v-teacher-pdf').setAttribute('aria-expanded', String(open));
+  markMenu.querySelectorAll('[data-mark]').forEach((b) => b.classList.toggle('is-last', b.dataset.mark === settings.mark));
+});
+document.addEventListener('click', (event) => {
+  if (!markMenu.hidden && !markMenu.contains(event.target)) closeMarkMenu();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMarkMenu();
+});
+$('v-pdf').addEventListener('click', () => void exportPdf(null));
+
+// The PDF is paper: light theme and the original font size, whatever the
+// screen shows. Returns a function that puts the screen settings back.
+function paperMode() {
+  const theme = settings.theme;
+  const scale = settings.fontScale;
+  applyTheme('light');
+  applyFont(1);
+  return () => {
+    applyTheme(theme);
+    applyFont(scale);
+  };
+}
+let restorePrint = null;
+window.addEventListener('beforeprint', () => {
+  restorePrint ??= paperMode();
+});
+window.addEventListener('afterprint', () => {
+  restorePrint?.();
+  restorePrint = null;
+});
+
+async function exportPdf(mark) {
+  if (!source) return;
+  const title = source.name.replace(/\.(ipynb|md|markdown)$/i, '');
+  $('v-busy').hidden = false;
+  const restore = paperMode();
+  try {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await resolveImages();
+    const pad = `box-sizing:border-box;width:100%;padding:0 ${PAGE.margin}in;`;
+    const header = mark
+      ? `<div style="${pad}text-align:right;"><img src="${await markDataUrl(mark)}" style="height:20px;" /></div>`
+      : `<div style="${pad}${RUNNING}text-align:right;">${escapeHtml(title)}</div>`;
+    const footer = `<div style="${pad}${RUNNING}text-align:right;"><span class="pageNumber"></span> / <span class="totalPages"></span></div>`;
+    const result = await chrome.runtime.sendMessage({
+      type: 'print',
+      options: {
+        paperWidth: PAGE.paperWidth,
+        paperHeight: PAGE.paperHeight,
+        marginTop: PAGE.margin,
+        marginBottom: PAGE.margin,
+        marginLeft: PAGE.margin,
+        marginRight: PAGE.margin,
+        headerTemplate: header,
+        footerTemplate: footer,
+      },
+    });
+    if (!result?.ok) throw new Error(result?.error ?? '알 수 없는 오류');
+    const bytes = Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const filename = `${title}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
+    await chrome.downloads.download({ url, filename, conflictAction: 'uniquify' });
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    toast(`${filename} 을(를) 다운로드 폴더에 저장했습니다${mark ? ` (강사 마크: ${MARKS.find((m) => m.mark === mark).label})` : ''}`);
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (/already attached|Another debugger/i.test(message)) {
+      toast('개발자 도구가 열려 있으면 PDF를 바로 만들 수 없습니다. 개발자 도구를 닫고 다시 시도해 주세요', true);
+    } else {
+      toast(`PDF를 만들지 못했습니다: ${message}`, true);
+    }
+  } finally {
+    restore();
+    $('v-busy').hidden = true;
+  }
+}
+
+async function markDataUrl(mark) {
+  const blob = await (await fetch(chrome.runtime.getURL(`media/marks/${mark}.png`))).blob();
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(blob);
+  });
+}
+
+// ---------- drop and file picker ----------
+
+$('v-file').addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  if (file) openLocalFile(file);
+});
+let dragDepth = 0;
+window.addEventListener('dragenter', (event) => {
+  event.preventDefault();
+  dragDepth++;
+  $('v-drop').classList.add('is-over');
+});
+window.addEventListener('dragleave', () => {
+  if (--dragDepth <= 0) $('v-drop').classList.remove('is-over');
+});
+window.addEventListener('dragover', (event) => event.preventDefault());
+window.addEventListener('drop', (event) => {
+  event.preventDefault();
+  dragDepth = 0;
+  $('v-drop').classList.remove('is-over');
+  const file = [...(event.dataTransfer?.files ?? [])].find((f) => /\.(ipynb|md|markdown)$/i.test(f.name));
+  if (file) openLocalFile(file);
+  else toast('.ipynb 또는 .md 파일만 열 수 있습니다', true);
+});
+
+// ---------- misc ----------
+
+let toastTimer = 0;
+function toast(message, error = false) {
+  const el = $('v-toast');
+  el.textContent = message;
+  el.classList.toggle('is-error', error);
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), error ? 6000 : 3200);
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+// ---------- start ----------
+
+settings = await loadSettings();
+applyAll();
+buildMarkMenu();
+const fileParam = new URLSearchParams(location.search).get('file');
+if (fileParam) await openUrl(fileParam);
+else showEmpty();

@@ -1,0 +1,15 @@
+{
+  "name": "ipynb-md-view",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension: NotePDF-themed viewer and PDF converter for .ipynb and .md files",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "pack": "node scripts/build.mjs && cd extension && zip -qr ../ipynb-md-view.zip . -x '.*'"
+  },
+  "devDependencies": {
+    "esbuild": "^0.20.0",
+    "highlight.js": "11.11.1",
+    "marked": "12.0.2"
+  }
+}
