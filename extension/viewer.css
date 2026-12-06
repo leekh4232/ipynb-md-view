@@ -135,6 +135,18 @@
   --bg-base: #2e3440; --indigo-ink: #eceff4; --text-base: #eceff4; --indigo-sub: #b8c0cf; --indigo-soft: #3b4252;
   --indigo-line: #4c566a; --indigo-chip-line: #4c566a; --indigo-accent: #88c0d0; --primary-color: #88c0d0; --border-color: #4c566a;
 }
+/* Code size comes from the codeFontSize setting (applyFont sets the var);
+   Indigo's 0.765rem (12.24px) is too small on screen. */
+.mdr-content .jp-InputArea-editor pre,
+.mdr-content .markdown-body pre {
+  font-size: var(--v-code-size, 0.765rem) !important;
+}
+.mdr-content .jp-InputArea-editor pre > code,
+.mdr-content .markdown-body pre > code {
+  font-family: inherit !important;
+  font-size: inherit !important;
+}
+
 /* Code blocks take the code theme's colours (themes.js CODE_VARS), fenced
    blocks in Markdown included, so a page has one code look. */
 .mdr-content .jp-InputArea-editor pre.hljs,
@@ -237,7 +249,7 @@ button {
   background: var(--v-panel);
   border-bottom: 1px solid var(--v-line);
   color: var(--v-ink);
-  font: 500 13px/1 var(--v-ui-font);
+  font: 500 14px/1 var(--v-ui-font);
 }
 .v-bar-left,
 .v-bar-right {
@@ -260,7 +272,7 @@ button {
 }
 #v-filename {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -268,7 +280,7 @@ button {
   max-width: 38vw;
 }
 .v-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   padding: 3px 7px;
   border-radius: 6px;
@@ -389,7 +401,7 @@ button {
 .v-menu-title {
   padding: 6px 8px;
   color: var(--v-sub);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   border-bottom: 1px solid var(--v-line);
   margin-bottom: 4px;
@@ -428,7 +440,7 @@ button {
   background: var(--v-surface);
   color: var(--v-ink);
   box-shadow: var(--v-shadow);
-  font: 13px/1.5 var(--v-ui-font);
+  font: 14px/1.5 var(--v-ui-font);
 }
 #v-pw::backdrop {
   background: rgba(0, 0, 0, 0.4);
@@ -438,13 +450,13 @@ button {
 }
 #v-pw h3 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 #v-pw p {
   margin: 0 0 14px;
   color: var(--v-sub);
-  font-size: 12px;
+  font-size: 13px;
 }
 .v-pw-field {
   display: flex;
@@ -481,7 +493,7 @@ button {
   gap: 6px;
   margin: 10px 0 16px;
   color: var(--v-sub);
-  font-size: 12px;
+  font-size: 13px;
 }
 .v-pw-actions {
   display: flex;
@@ -534,7 +546,7 @@ button {
   background: var(--v-panel);
   border-right: 1px solid var(--v-line);
   color: var(--v-ink);
-  font: 13px/1.45 var(--v-ui-font);
+  font: 14px/1.45 var(--v-ui-font);
   transition: transform 0.2s ease;
 }
 body:not(.v-left-open) #v-left {
@@ -545,7 +557,7 @@ body:not(.v-left-open) #v-left {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px 8px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--v-sub);
 }
@@ -556,7 +568,7 @@ body:not(.v-left-open) #v-left {
   background: var(--v-muted);
   border: 1px solid var(--v-line);
   color: var(--v-sub);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -641,7 +653,7 @@ body:not(.v-left-open) #v-left {
   padding: 10px 12px;
   border-top: 1px solid var(--v-line);
   color: var(--v-sub);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 .v-side-foot:empty {
   display: none;
@@ -733,22 +745,22 @@ body.v-no-doc #v-paper {
 }
 .v-drop h2 {
   margin: 14px 0 4px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 .v-drop p {
   margin: 0 0 16px;
   color: var(--v-sub);
-  font-size: 13px;
+  font-size: 14px;
 }
 .v-file-btn {
   height: 32px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .v-drop .v-hint {
   margin: 16px 0 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--v-teacher);
 }
@@ -823,7 +835,7 @@ body:not(.v-right-open) #v-right {
   border: 1px solid var(--v-floating-border);
   background: var(--v-surface);
   color: var(--v-ink);
-  font: 13px/1.5 var(--v-ui-font);
+  font: 14px/1.5 var(--v-ui-font);
   box-shadow: var(--v-shadow);
   animation: v-pop 0.15s ease-out;
 }
@@ -841,7 +853,7 @@ body:not(.v-right-open) #v-right {
   gap: 10px;
   background: color-mix(in srgb, var(--v-bg) 70%, transparent);
   color: var(--v-ink);
-  font: 500 13px/1 var(--v-ui-font);
+  font: 500 14px/1 var(--v-ui-font);
 }
 .v-spinner {
   width: 18px;

@@ -6,7 +6,8 @@ export const DEFAULTS = {
   autoOpen: true, // open file:// .ipynb / .md in the viewer
   // view
   theme: 'light', // a theme id from themes.js
-  baseFontSize: 16, // root font size in px; the body text is 0.875 of it
+  baseFontSize: 18, // root font size in px; the body text is 0.875 of it
+  codeFontSize: 16, // code cells and fenced blocks, px at the original size
   fontScale: 1, // the −/원본/+ buttons; 1 = baseFontSize
   docWidth: 860, // document column at the original size, px
   bodyFontFamily: '',
@@ -74,7 +75,8 @@ export const SCHEMA = [
     title: '보기',
     fields: [
       { key: 'theme', label: '기본 색상 테마', type: 'theme' },
-      { key: 'baseFontSize', label: '기본 글자 크기', type: 'number', min: 10, max: 28, step: 1, unit: 'px', help: '문서의 모든 글자가 이 값에 비례합니다. 본문은 이 값의 0.875배(16px → 14px)이며 PDF에도 적용됩니다' },
+      { key: 'baseFontSize', label: '기본 글자 크기', type: 'number', min: 10, max: 28, step: 1, unit: 'px', help: '문서의 모든 글자가 이 값에 비례합니다. 본문은 이 값의 0.875배(18px → 15.75px)입니다. PDF는 이보다 2px 작게(16px → 본문 14px) 만듭니다' },
+      { key: 'codeFontSize', label: '코드 글자 크기', type: 'number', min: 9, max: 24, step: 0.5, unit: 'px', help: '노트북 코드 셀과 마크다운 코드 블록의 글자 크기. 글자 크기 −/+ 를 따르고, PDF는 이보다 2px 작게 만듭니다' },
       { key: 'docWidth', label: '본문 최대 폭', type: 'number', min: 560, max: 1600, step: 20, unit: 'px', help: '화면에서 본문 줄의 최대 길이. 글자 크기 −/+ 를 누르면 함께 늘고 줄어듭니다' },
       { key: 'bodyFontFamily', label: '본문 글꼴', type: 'text', placeholder: '"Pretendard", "Noto Sans KR", sans-serif', help: 'CSS font-family 값. 비우면 테마 글꼴(Noto Sans KR)' },
       { key: 'codeFontFamily', label: '코드 글꼴', type: 'text', placeholder: '"JetBrains Mono", "D2Coding", monospace', help: '코드 셀 · 출력 · 인라인 코드의 글꼴. 비우면 테마 글꼴(D2Coding · Menlo)' },

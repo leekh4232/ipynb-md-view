@@ -56,8 +56,12 @@ function isDark(hex) {
   return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255) < 128;
 }
 
-function applyFont(scale) {
-  root.style.fontSize = `${settings.baseFontSize * scale}px`;
+// `shrink` px comes off both sizes: the PDF prints one level (PDF_SHRINK)
+// smaller than the screen.
+const PDF_SHRINK = 2;
+function applyFont(scale, shrink = 0) {
+  root.style.fontSize = `${(settings.baseFontSize - shrink) * scale}px`;
+  root.style.setProperty('--v-code-size', `${(settings.codeFontSize - shrink) * scale}px`);
   root.style.setProperty('--v-doc-w', `${Math.round(settings.docWidth * Math.min(scale, 1.6))}px`);
   $('v-font-reset').textContent = scale === 1 ? '원본' : `${Math.round(scale * 100)}%`;
   $('v-font-down').disabled = scale <= FONT_STEPS[0];
@@ -784,14 +788,14 @@ $('v-pw-show').addEventListener('click', () => {
   input.focus();
 });
 
-// The PDF is paper: NotePDF's light look (unless pdfLook is 'screen') at the
-// base font size, whatever the screen shows. Returns a function that puts
+// The PDF is paper: NotePDF's light look (unless pdfLook is 'screen') one
+// level under the base font size, whatever the screen shows. Returns a function that puts
 // the screen settings back.
 function paperMode() {
   const theme = settings.theme;
   const scale = settings.fontScale;
   if (settings.pdfLook !== 'screen') applyTheme('light');
-  applyFont(1);
+  applyFont(1, PDF_SHRINK);
   return () => {
     applyTheme(theme);
     applyFont(scale);
