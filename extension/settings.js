@@ -7,6 +7,7 @@ export const DEFAULTS = {
   rightOpen: true, // minimap
   teacherMode: false, // show the instructor-mark PDF button
   mark: 'all', // last instructor mark chosen
+  pdfPassword: '', // remembered PDF password ('' = ask with an empty field)
 };
 
 export const MARKS = [

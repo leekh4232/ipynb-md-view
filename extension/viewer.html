@@ -53,6 +53,9 @@
       <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15l3 3 3-3"/></svg>
       <span>PDF</span>
     </button>
+    <button class="v-icon v-lock" id="v-pdf-lock" title="비밀번호를 건 PDF로 변환" disabled>
+      <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    </button>
     <div class="v-menu-wrap" id="v-teacher-pdf-wrap" hidden>
       <button class="v-primary v-teacher-pdf" id="v-teacher-pdf" title="강사 마크를 넣어 PDF로 변환" aria-haspopup="menu" aria-expanded="false" disabled>
         <svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg>
@@ -107,6 +110,23 @@
 </aside>
 
 <div id="v-toast" role="status" hidden></div>
+<dialog id="v-pw">
+  <form method="dialog" id="v-pw-form">
+    <h3>PDF 비밀번호</h3>
+    <p id="v-pw-desc">이 비밀번호를 알아야 PDF를 열 수 있습니다. 인쇄·복사·편집은 막고 메모와 양식 입력만 허용합니다</p>
+    <label class="v-pw-field">
+      <input type="password" id="v-pw-input" autocomplete="new-password" placeholder="비밀번호" required />
+      <button type="button" class="v-icon" id="v-pw-show" title="비밀번호 보기">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </label>
+    <label class="v-pw-remember"><input type="checkbox" id="v-pw-remember" /> 이 비밀번호를 기억하기</label>
+    <div class="v-pw-actions">
+      <button type="button" class="v-ghost" id="v-pw-cancel">취소</button>
+      <button type="submit" class="v-primary">PDF 만들기</button>
+    </div>
+  </form>
+</dialog>
 <div id="v-busy" hidden><div class="v-spinner"></div><span>PDF 만드는 중…</span></div>
 </body>
 </html>

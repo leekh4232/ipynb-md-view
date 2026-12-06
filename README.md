@@ -14,6 +14,7 @@
 | 글자 크기 | `−` · `원본` · `+` (70~200%). PDF는 원본 크기로 만듦 |
 | PDF 변환 | A4, 여백 48px(0.5in), 머릿말에 파일 이름, 꼬릿말에 `쪽 / 전체 쪽`. 글자 선택·검색 가능, 제목이 책갈피가 됨. 다운로드 폴더에 저장하고 같은 이름이 있으면 번호를 붙임 |
 | Teacher Mode | 켜면 **강사 PDF** 단추가 생김. 통합 · 호쌤 · 쭈쌤 중 고른 강사 마크를 모든 페이지 오른쪽 위에 넣음 |
+| 비밀번호 PDF | **PDF** 옆 자물쇠 단추, 또는 강사 PDF 메뉴의 **비밀번호 걸기**. NotePDF와 같이 AES-256으로 암호화하고 메모 · 양식 입력만 허용(인쇄 · 복사 · 편집은 막음). 입력한 비밀번호로 소유자 권한도 풀림. **이 비밀번호를 기억하기**를 켜면 다음에 미리 채워 둠 |
 | 자동 새로 고침 | 파일이 바뀌면 1초 안에 다시 그림. 읽던 위치 유지 |
 | 끌어다 놓기 | 뷰어 창에 파일을 끌어다 놓거나 **파일 열기**로 고름 |
 
@@ -30,11 +31,11 @@
 
 ## 개발
 
-렌더러 `src/render.ts` · `src/notebook.ts` 는 NotePDF에서 그대로 가져왔습니다. 고친 뒤 번들을 다시 만듭니다.
+렌더러 `src/render.ts` · `src/notebook.ts` 는 NotePDF에서 그대로 가져왔습니다. 암호화 `src/encrypt.ts` 는 NotePDF와 같은 `@cantoo/pdf-lib` 를 씁니다. 고친 뒤 번들을 다시 만듭니다.
 
 ```sh
 npm install
-npm run build   # extension/vendor/render.js
+npm run build   # extension/vendor/render.js · encrypt.js
 npm run pack    # ipynb-md-view.zip
 ```
 

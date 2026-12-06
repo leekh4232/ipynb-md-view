@@ -229,6 +229,7 @@ function showEmpty(hint = '') {
   $('v-empty').hidden = false;
   $('v-hint').textContent = hint;
   $('v-pdf').disabled = true;
+  $('v-pdf-lock').disabled = true;
   $('v-teacher-pdf').disabled = true;
   buildToc();
   refreshMinimap();
@@ -268,6 +269,7 @@ function show(next, restoreScroll) {
   document.body.classList.remove('v-no-doc');
   $('v-empty').hidden = true;
   $('v-pdf').disabled = false;
+  $('v-pdf-lock').disabled = false;
   $('v-teacher-pdf').disabled = false;
 
   fixLinks();
@@ -645,12 +647,14 @@ function buildMarkMenu() {
       (m) =>
         `<button role="menuitem" data-mark="${m.mark}"><img class="v-mark-img" src="media/marks/${m.mark}.png" alt="" />` +
         `<span class="v-mark-text"><b>${m.label}</b><small>${m.description}</small></span></button>`
-    ).join('');
+    ).join('') +
+    '<label class="v-menu-option"><input type="checkbox" id="v-mark-lock" /> 비밀번호 걸기</label>';
   markMenu.querySelectorAll('[data-mark]').forEach((b) =>
     b.addEventListener('click', () => {
       closeMarkMenu();
       update({ mark: b.dataset.mark });
-      void exportPdf(b.dataset.mark);
+      if ($('v-mark-lock').checked) void exportWithPassword(b.dataset.mark);
+      else void exportPdf(b.dataset.mark);
     })
   );
 }
@@ -672,6 +676,46 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeMarkMenu();
 });
 $('v-pdf').addEventListener('click', () => void exportPdf(null));
+$('v-pdf-lock').addEventListener('click', () => void exportWithPassword(null));
+
+// Asks for the password (remembered one filled in), then converts.
+const pwDialog = $('v-pw');
+async function exportWithPassword(mark) {
+  if (!source) return;
+  const { pdfPassword } = await chrome.storage.local.get({ pdfPassword: '' });
+  const input = $('v-pw-input');
+  input.value = pdfPassword;
+  input.type = 'password';
+  $('v-pw-remember').checked = Boolean(pdfPassword);
+  $('v-pw-desc').textContent =
+    (mark ? `강사 마크(${MARKS.find((m) => m.mark === mark).label})를 넣고 ` : '') +
+    '이 비밀번호를 알아야 PDF를 열 수 있습니다. 인쇄·복사·편집은 막고 메모와 양식 입력만 허용합니다';
+  const password = await new Promise((resolve) => {
+    const done = (value) => {
+      pwDialog.removeEventListener('close', onClose);
+      resolve(value);
+    };
+    const onClose = () => done(pwDialog.returnValue === 'ok' ? input.value : null);
+    pwDialog.addEventListener('close', onClose);
+    pwDialog.returnValue = '';
+    pwDialog.showModal();
+    input.select();
+  });
+  if (!password) return;
+  await chrome.storage.local.set({ pdfPassword: $('v-pw-remember').checked ? password : '' });
+  await exportPdf(mark, password);
+}
+$('v-pw-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!$('v-pw-input').value) return;
+  pwDialog.close('ok');
+});
+$('v-pw-cancel').addEventListener('click', () => pwDialog.close(''));
+$('v-pw-show').addEventListener('click', () => {
+  const input = $('v-pw-input');
+  input.type = input.type === 'password' ? 'text' : 'password';
+  input.focus();
+});
 
 // The PDF is paper: light theme and the original font size, whatever the
 // screen shows. Returns a function that puts the screen settings back.
@@ -694,7 +738,7 @@ window.addEventListener('afterprint', () => {
   restorePrint = null;
 });
 
-async function exportPdf(mark) {
+async function exportPdf(mark, password = '') {
   if (!source) return;
   const title = source.name.replace(/\.(ipynb|md|markdown)$/i, '');
   $('v-busy').hidden = false;
@@ -722,12 +766,17 @@ async function exportPdf(mark) {
       },
     });
     if (!result?.ok) throw new Error(result?.error ?? '알 수 없는 오류');
-    const bytes = Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0));
+    let bytes = Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0));
+    if (password) {
+      const { encryptPdf } = await import('./vendor/encrypt.js');
+      bytes = await encryptPdf(bytes, password);
+    }
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const filename = `${title}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
     await chrome.downloads.download({ url, filename, conflictAction: 'uniquify' });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    toast(`${filename} 을(를) 다운로드 폴더에 저장했습니다${mark ? ` (강사 마크: ${MARKS.find((m) => m.mark === mark).label})` : ''}`);
+    const notes = [mark && `강사 마크: ${MARKS.find((m) => m.mark === mark).label}`, password && '비밀번호 걸림'].filter(Boolean);
+    toast(`${filename} 을(를) 다운로드 폴더에 저장했습니다${notes.length ? ` (${notes.join(', ')})` : ''}`);
   } catch (error) {
     const message = String(error?.message ?? error);
     if (/already attached|Another debugger/i.test(message)) {

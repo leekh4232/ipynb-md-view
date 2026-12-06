@@ -486,6 +486,107 @@ button {
   flex: none;
 }
 
+/* ---- Password ---- */
+.v-lock {
+  border: 1px solid var(--v-input);
+  margin-left: -2px;
+}
+.v-lock:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.v-menu .v-menu-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--v-line);
+  color: var(--v-sub);
+  font-size: 12px;
+  cursor: pointer;
+}
+#v-pw {
+  width: min(360px, calc(100% - 32px));
+  padding: 0;
+  border: 1px solid var(--v-floating-border);
+  border-radius: var(--v-radius);
+  background: var(--v-surface);
+  color: var(--v-ink);
+  box-shadow: var(--v-shadow);
+  font: 13px/1.5 var(--v-ui-font);
+}
+#v-pw::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+#v-pw form {
+  padding: 18px;
+}
+#v-pw h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+#v-pw p {
+  margin: 0 0 14px;
+  color: var(--v-sub);
+  font-size: 12px;
+}
+.v-pw-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 3px 0 10px;
+  border: 1px solid var(--v-input);
+  border-radius: 8px;
+  background: var(--v-bg);
+}
+.v-pw-field:focus-within {
+  border-color: var(--v-ring);
+}
+.v-pw-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--v-ink);
+  font: inherit;
+}
+.v-pw-field svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+.v-pw-remember {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 16px;
+  color: var(--v-sub);
+  font-size: 12px;
+}
+.v-pw-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.v-ghost {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--v-input);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v-ink);
+  cursor: pointer;
+}
+.v-ghost:hover {
+  background: var(--v-hover);
+}
+
 /* ---- Reading progress ---- */
 #v-progress {
   position: fixed;
