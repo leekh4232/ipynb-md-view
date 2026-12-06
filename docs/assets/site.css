@@ -59,7 +59,8 @@ code {
 .hero { text-align: center; padding: 64px 0 36px; }
 .hero .logo { width: 96px; height: 96px; border-radius: 22px; margin: 0 auto 20px; }
 .hero h1 { font-size: clamp(32px, 6vw, 48px); line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
-.hero p { font-size: clamp(16px, 2.4vw, 19px); color: var(--sub); max-width: 600px; margin: 0 auto 26px; }
+.hero p { font-size: clamp(16px, 2.4vw, 19px); color: var(--sub); margin: 0 auto 26px; }
+@media (min-width: 760px) { .hero p { white-space: nowrap; } }
 .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .btn {
   display: inline-flex; align-items: center; height: 42px; padding: 0 18px;
