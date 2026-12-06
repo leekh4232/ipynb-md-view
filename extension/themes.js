@@ -81,6 +81,21 @@ export const CODE_VARS = {
   nord: ['#3b4252', '#d8dee9', '#4c566a', '#616e88'],
 };
 
+// Document style themes: the shape of the text (fonts, headings, quotes,
+// tables), chosen apart from the colour theme. 'indigo' is indigo.css alone;
+// the others are in media/page-themes/doc-styles.css. `sample` is the menu
+// preview's font.
+export const DOC_STYLES = [
+  { id: 'indigo', label: '기본 (Indigo)', desc: '제목 옆 색 막대 · 색 상자 인용' },
+  { id: 'github', label: 'GitHub', desc: '제목 밑줄 · 회색 막대 인용 · 줄무늬 표' },
+  { id: 'notion', label: 'Notion', desc: '꾸밈 없는 제목 · 콜아웃 상자 · 넓은 줄 간격' },
+  { id: 'academic', label: '학술 논문', desc: '명조체 · 가운데 제목 · 세 줄 표' },
+];
+
+export function styleById(id) {
+  return DOC_STYLES.find((s) => s.id === id) ?? DOC_STYLES[0];
+}
+
 export function themeById(id) {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
 }

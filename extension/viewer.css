@@ -386,6 +386,30 @@ button {
 .v-menu-wrap {
   position: relative;
 }
+.v-style-mark {
+  font-family: Georgia, "Noto Serif KR", serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0 2px;
+}
+.v-style-menu button {
+  height: auto;
+  min-width: 250px;
+}
+.v-style-menu button[aria-checked="true"] {
+  background: var(--v-hover);
+}
+.v-style-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.35;
+}
+.v-style-text small {
+  color: var(--v-sub);
+  font-size: 11.5px;
+}
 .v-menu {
   position: absolute;
   right: 0;
@@ -974,7 +998,8 @@ body:not(.v-right-open) #v-right {
     display: none;
   }
   .v-seg span,
-  #v-theme-name {
+  #v-theme-name,
+  #v-style-name {
     display: none;
   }
 }

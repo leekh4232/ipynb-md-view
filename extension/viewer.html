@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-mdr-theme="light" data-page-theme="indigo" data-mdr-code-block-theme="dark" data-table-nowrap="first" data-viewer-theme="light" data-viewer-base="light">
+<html lang="ko" data-mdr-theme="light" data-page-theme="indigo" data-doc-style="indigo" data-mdr-code-block-theme="dark" data-table-nowrap="first" data-viewer-theme="light" data-viewer-base="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="media/styles.css" />
 <link rel="stylesheet" href="media/page-themes/mdr-overrides.css" />
 <link rel="stylesheet" href="media/page-themes/indigo.css" />
+<link rel="stylesheet" href="media/page-themes/doc-styles.css" />
 <link rel="stylesheet" href="viewer.css" />
 <script type="module" src="viewer.js"></script>
 </head>
@@ -34,6 +35,14 @@
         <svg class="v-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
       </button>
       <div class="v-menu v-theme-menu" id="v-theme-menu" role="menu" hidden></div>
+    </div>
+    <div class="v-menu-wrap">
+      <button class="v-theme-btn" id="v-style" title="스타일 테마" aria-haspopup="menu" aria-expanded="false">
+        <span class="v-style-mark" aria-hidden="true">Aa</span>
+        <span id="v-style-name">기본 (Indigo)</span>
+        <svg class="v-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="v-menu v-style-menu" id="v-style-menu" role="menu" hidden></div>
     </div>
     <div class="v-group" role="group" aria-label="본문 폭" id="v-width">
       <button class="v-seg" data-width="normal" title="본문 폭: 기본" aria-pressed="true">

@@ -3,7 +3,7 @@
 // and PDF export (plain or with a password).
 import { renderMarkdown, renderNotebook } from './vendor/render.js';
 import { DEFAULTS, PAPER_SIZES, loadSettings, saveSettings, splitTags } from './settings.js';
-import { THEMES, CODE_VARS, themeById } from './themes.js';
+import { THEMES, CODE_VARS, DOC_STYLES, themeById, styleById } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -49,6 +49,14 @@ function applyTheme(id) {
   $('v-theme-name').textContent = theme.label;
   $('v-theme-swatch').querySelectorAll('i').forEach((i, n) => (i.style.background = theme.swatch[n]));
   themeMenu.querySelectorAll('[data-theme-id]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.themeId === theme.id)));
+}
+
+function applyStyle(id) {
+  const style = styleById(id);
+  root.dataset.docStyle = style.id;
+  $('v-style-name').textContent = style.label;
+  styleMenu.querySelectorAll('[data-style-id]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.styleId === style.id)));
+  fitTables();
 }
 
 function isDark(hex) {
@@ -121,6 +129,7 @@ function applyDocumentOptions() {
 function applyAll() {
   applyDocumentOptions();
   applyTheme(settings.theme);
+  applyStyle(settings.docStyle);
   applyFont(settings.fontScale);
   applyPanels();
 }
@@ -158,27 +167,52 @@ themeMenu.innerHTML = ['light', 'dark']
   .join('');
 themeMenu.querySelectorAll('[data-theme-id]').forEach((button) =>
   button.addEventListener('click', () => {
-    closeThemeMenu();
+    closeMenus();
     update({ theme: button.dataset.themeId });
     applyTheme(settings.theme);
     refreshMinimap();
   })
 );
-function closeThemeMenu() {
-  themeMenu.hidden = true;
-  $('v-theme').setAttribute('aria-expanded', 'false');
+// Style menu: each style with a one-line description of its look.
+const styleMenu = $('v-style-menu');
+styleMenu.innerHTML =
+  '<div class="v-menu-title">스타일 테마</div>' +
+  DOC_STYLES.map(
+    (s) =>
+      `<button role="menuitemradio" data-style-id="${s.id}"><span class="v-style-text"><span>${s.label}</span><small>${s.desc}</small></span></button>`
+  ).join('');
+styleMenu.querySelectorAll('[data-style-id]').forEach((button) =>
+  button.addEventListener('click', () => {
+    closeMenus();
+    update({ docStyle: button.dataset.styleId });
+    keepPlace(() => applyStyle(settings.docStyle));
+  })
+);
+
+const MENUS = [
+  [$('v-theme'), themeMenu],
+  [$('v-style'), styleMenu],
+];
+function closeMenus() {
+  for (const [button, menu] of MENUS) {
+    menu.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+  }
 }
-$('v-theme').addEventListener('click', (event) => {
-  event.stopPropagation();
-  const open = themeMenu.hidden;
-  themeMenu.hidden = !open;
-  $('v-theme').setAttribute('aria-expanded', String(open));
-});
+for (const [button, menu] of MENUS) {
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const open = menu.hidden;
+    closeMenus();
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+  });
+}
 document.addEventListener('click', (event) => {
-  if (!themeMenu.hidden && !themeMenu.contains(event.target)) closeThemeMenu();
+  if (!MENUS.some(([, menu]) => menu.contains(event.target))) closeMenus();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeThemeMenu();
+  if (event.key === 'Escape') closeMenus();
 });
 $('v-font-down').addEventListener('click', () => stepFont(-1));
 $('v-font-up').addEventListener('click', () => stepFont(1));

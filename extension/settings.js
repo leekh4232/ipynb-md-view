@@ -6,6 +6,7 @@ export const DEFAULTS = {
   autoOpen: true, // open file:// .ipynb / .md in the viewer
   // view
   theme: 'light', // a theme id from themes.js
+  docStyle: 'indigo', // a DOC_STYLES id from themes.js
   baseFontSize: 18, // root font size in px; the body text is 0.875 of it
   codeFontSize: 16, // code cells and fenced blocks, px at the original size
   fontScale: 1, // the −/원본/+ buttons; 1 = baseFontSize
@@ -79,6 +80,7 @@ export const SCHEMA = [
     title: '보기',
     fields: [
       { key: 'theme', label: '기본 색상 테마', type: 'theme' },
+      { key: 'docStyle', label: '기본 스타일 테마', type: 'docStyle', help: '글꼴 · 제목 · 인용 · 표의 모양. 색상 테마와 따로 고르며 PDF에도 그대로 들어갑니다' },
       { key: 'baseFontSize', label: '기본 글자 크기', type: 'number', min: 10, max: 28, step: 1, unit: 'px', help: '문서의 모든 글자가 이 값에 비례합니다. 본문은 이 값의 0.875배(18px → 15.75px)입니다. PDF는 이보다 2px 작게(16px → 본문 14px) 만듭니다' },
       { key: 'codeFontSize', label: '코드 글자 크기', type: 'number', min: 9, max: 24, step: 0.5, unit: 'px', help: '노트북 코드 셀과 마크다운 코드 블록의 글자 크기. 글자 크기 −/+ 를 따르고, PDF는 이보다 2px 작게 만듭니다' },
       { key: 'docWidth', label: '기본 폭', type: 'number', min: 560, max: 1600, step: 20, unit: 'px', help: '본문 폭이 기본일 때 본문 줄의 최대 길이. 글자 크기 −/+ 를 누르면 함께 늘고 줄어듭니다' },
@@ -111,7 +113,7 @@ export const SCHEMA = [
     id: 'pdf',
     title: 'PDF',
     fields: [
-      { key: 'pdfLook', label: 'PDF 모양', type: 'select', options: opts([['notepdf', 'NotePDF 기본 (흰 종이 · Indigo)'], ['screen', '지금 화면의 색상 테마']]) },
+      { key: 'pdfLook', label: 'PDF 모양', type: 'select', options: opts([['notepdf', 'NotePDF 기본 (흰 종이 · Orca Light 색상)'], ['screen', '지금 화면의 색상 테마']]) },
       { key: 'pdfPageSize', label: '용지 크기', type: 'select', options: opts(Object.keys(PAPER_SIZES).map((k) => [k, k])) },
       { key: 'pdfPageOrientation', label: '용지 방향', type: 'select', options: opts([['portrait', '세로'], ['landscape', '가로']]) },
       { key: 'pdfPageMargin', label: '페이지 여백', type: 'number', min: 0, max: 150, step: 2, unit: 'px', help: '네 변 공통. 48px = 0.5in' },

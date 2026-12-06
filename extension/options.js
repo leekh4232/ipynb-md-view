@@ -1,7 +1,7 @@
 // Options page, built from SCHEMA. Every change is saved at once; open
 // viewers pick it up through chrome.storage.onChanged.
 import { DEFAULTS, SCHEMA, loadSettings, saveSettings } from './settings.js';
-import { THEMES } from './themes.js';
+import { THEMES, DOC_STYLES } from './themes.js';
 
 const form = document.getElementById('form');
 const nav = document.getElementById('nav');
@@ -34,6 +34,8 @@ function control(field) {
               .join('')}</optgroup>`
         )
         .join('')}</select>`;
+    case 'docStyle':
+      return `<select id="${id}">${DOC_STYLES.map((s) => `<option value="${s.id}" ${s.id === value ? 'selected' : ''}>${s.label}</option>`).join('')}</select>`;
     case 'checks':
       return `<div class="checks" id="${id}">${field.options
         .map((o) => `<label><input type="checkbox" value="${o.value}" ${value.includes(o.value) ? 'checked' : ''} /> ${esc(o.label)}</label>`)
