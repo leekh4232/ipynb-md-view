@@ -303,3 +303,163 @@
 :root[data-doc-style="academic"] .mdr-content thead th {
   border-bottom: 1px solid var(--indigo-ink);
 }
+
+/* =================== Obsidian =================== */
+:root[data-doc-style="obsidian"] {
+  --indigo-body-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --indigo-code-font: "JetBrains Mono", "SF Mono", Menlo, Consolas, "D2Coding", monospace;
+}
+:root[data-doc-style="obsidian"] .mdr-content {
+  line-height: 1.7;
+}
+:root[data-doc-style="obsidian"] .mdr-content :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.3;
+  letter-spacing: 0;
+  padding: 0;
+  border: 0;
+  margin: 1.4em 0 0.5em;
+}
+:root[data-doc-style="obsidian"] .mdr-content h1 { font-size: 1.8em; color: var(--indigo-accent); }
+:root[data-doc-style="obsidian"] .mdr-content h2 { font-size: 1.45em; color: color-mix(in srgb, var(--indigo-accent) 75%, var(--indigo-ink)); }
+:root[data-doc-style="obsidian"] .mdr-content h3 { font-size: 1.2em; color: color-mix(in srgb, var(--indigo-accent) 50%, var(--indigo-ink)); }
+:root[data-doc-style="obsidian"] .mdr-content :is(h4, h5, h6) { font-size: 1em; color: color-mix(in srgb, var(--indigo-accent) 30%, var(--indigo-ink)); }
+:root[data-doc-style="obsidian"] .mdr-content p {
+  margin: 0 0 0.75em;
+}
+:root[data-doc-style="obsidian"] .mdr-content a {
+  text-decoration: none;
+}
+:root[data-doc-style="obsidian"] .mdr-content :not(pre) > code {
+  font-size: 0.88em;
+  padding: 0.1em 0.35em;
+  border: 0;
+  border-radius: 4px;
+  background: var(--indigo-soft);
+  color: var(--indigo-accent);
+}
+/* Plain quotes: a thin accent bar. Coloured quotes become callouts: a light
+   fill of the kind's colour with a bar of the same colour. */
+:root[data-doc-style="obsidian"] .mdr-content blockquote {
+  margin: 0.6em 0 1em;
+  padding: 0.1em 1em;
+  border-left: 2px solid var(--indigo-accent);
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-doc-style="obsidian"] .mdr-content blockquote > :last-child {
+  margin-bottom: 0 !important;
+}
+:root[data-doc-style="obsidian"] .mdr-content blockquote:is(.feedback, .info, .tip, .success, .warning, .danger),
+:root[data-doc-style="obsidian"] .mdr-content .markdown-alert {
+  --ds-call: var(--indigo-note-bar);
+  padding: 12px 16px;
+  border: 0;
+  border-left: 3px solid var(--ds-call);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ds-call) 11%, transparent);
+}
+:root[data-doc-style="obsidian"] .mdr-content blockquote:is(.feedback-critical, .danger, .warning) { --ds-call: var(--indigo-danger-bar); }
+:root[data-doc-style="obsidian"] .mdr-content blockquote:is(.feedback-verdict, .info, .tip) { --ds-call: var(--indigo-info-bar); }
+:root[data-doc-style="obsidian"] .mdr-content blockquote.success { --ds-call: var(--indigo-ok-bar); }
+:root[data-doc-style="obsidian"] .mdr-content blockquote:is(.feedback, .info, .tip, .success, .warning, .danger) > p:first-child strong {
+  color: var(--ds-call);
+}
+:root[data-doc-style="obsidian"] .mdr-content :is(thead, th) {
+  background: var(--indigo-soft);
+  font-weight: 600;
+}
+:root[data-doc-style="obsidian"] .mdr-content :is(th, td) {
+  padding: 0.4em 0.75em;
+}
+
+/* =================== Textbook (lecture notes) =================== */
+/* Headings in the manner of printed teaching material. The h2 marker is a
+   plain block, not a number: lecture headings usually carry their own. */
+:root[data-doc-style="textbook"] .mdr-content :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.35;
+  letter-spacing: 0;
+  padding: 0;
+  border: 0;
+}
+:root[data-doc-style="textbook"] .mdr-content h1 {
+  font-size: 1.6em;
+  margin: 32px 0 16px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--indigo-accent);
+  color: var(--bg-base);
+}
+:root[data-doc-style="textbook"] .mdr-content h2 {
+  font-size: 1.3em;
+  margin: 28px 0 10px;
+  padding: 0 0 6px 0;
+  border-bottom: 1px solid var(--indigo-line);
+}
+:root[data-doc-style="textbook"] .mdr-content h2::before {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin: 0 0.45em 0.12em 0;
+  border-radius: 2px;
+  background: var(--indigo-accent);
+  vertical-align: middle;
+}
+:root[data-doc-style="textbook"] .mdr-content h3 {
+  font-size: 1.1em;
+  margin: 22px 0 6px;
+  color: var(--indigo-accent);
+}
+:root[data-doc-style="textbook"] .mdr-content :is(h4, h5, h6) {
+  font-size: 1em;
+  margin: 18px 0 6px;
+}
+:root[data-doc-style="textbook"] .mdr-content :not(pre) > code {
+  border: 0;
+  border-radius: 3px;
+  background: var(--indigo-note-bg);
+}
+/* Plain quotes: a soft box. Coloured quotes: an outlined box with a label
+   pill on its top edge naming the kind. */
+:root[data-doc-style="textbook"] .mdr-content blockquote {
+  margin: 12px 0 16px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--indigo-soft);
+}
+:root[data-doc-style="textbook"] .mdr-content blockquote:is(.feedback, .info, .tip, .success, .warning, .danger) {
+  --ds-call: var(--indigo-note-bar);
+  --ds-label: "메모";
+  position: relative;
+  margin-top: 22px;
+  padding: 14px 14px 8px;
+  border: 2px solid var(--ds-call);
+  background: transparent;
+}
+:root[data-doc-style="textbook"] .mdr-content blockquote:is(.feedback, .info, .tip, .success, .warning, .danger)::before {
+  content: var(--ds-label);
+  position: absolute;
+  top: -0.8em;
+  left: 12px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--ds-call);
+  color: var(--bg-base);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1.6;
+}
+:root[data-doc-style="textbook"] .mdr-content blockquote.feedback-verdict { --ds-call: var(--indigo-info-bar); --ds-label: "판정"; }
+:root[data-doc-style="textbook"] .mdr-content blockquote.feedback-critical { --ds-call: var(--indigo-danger-bar); --ds-label: "보완"; }
+:root[data-doc-style="textbook"] .mdr-content blockquote:is(.info, .tip) { --ds-call: var(--indigo-info-bar); --ds-label: "참고"; }
+:root[data-doc-style="textbook"] .mdr-content blockquote:is(.warning, .danger) { --ds-call: var(--indigo-danger-bar); --ds-label: "주의"; }
+:root[data-doc-style="textbook"] .mdr-content blockquote.success { --ds-call: var(--indigo-ok-bar); --ds-label: "확인"; }
+:root[data-doc-style="textbook"] .mdr-content :is(thead, th) {
+  background: var(--indigo-accent);
+  color: var(--bg-base);
+  font-weight: 700;
+}
+:root[data-doc-style="textbook"] .mdr-content th {
+  border-color: var(--indigo-accent);
+}

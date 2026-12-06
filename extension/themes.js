@@ -90,6 +90,8 @@ export const DOC_STYLES = [
   { id: 'github', label: 'GitHub', desc: '제목 밑줄 · 회색 막대 인용 · 줄무늬 표' },
   { id: 'notion', label: 'Notion', desc: '꾸밈 없는 제목 · 콜아웃 상자 · 넓은 줄 간격' },
   { id: 'academic', label: '학술 논문', desc: '명조체 · 가운데 제목 · 세 줄 표' },
+  { id: 'obsidian', label: 'Obsidian', desc: '강조색 제목 · 강조색 코드 · 콜아웃' },
+  { id: 'textbook', label: '교안', desc: '색 띠 제목 · 라벨 달린 상자 · 색 머리행 표' },
 ];
 
 export function styleById(id) {
