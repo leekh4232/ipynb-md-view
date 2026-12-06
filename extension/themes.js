@@ -1,0 +1,86 @@
+// Viewer colour themes. `base` picks the Markdown Reader palette of the
+// document (light/dark); `code` is a highlight.js sheet in media/themes/ and
+// `codeVars` the code cell colours that go with it. The chrome and document
+// colours of each theme live in viewer.css under [data-viewer-theme="<id>"].
+// `swatch` is only for the theme menu: background, panel, accent.
+export const THEMES = [
+  {
+    id: 'light',
+    label: 'Orca Light',
+    base: 'light',
+    code: 'mdr-dark',
+    swatch: ['#ffffff', '#fafafa', '#171717'],
+  },
+  {
+    id: 'dark',
+    label: 'Orca Dark',
+    base: 'dark',
+    code: 'mdr-dark',
+    swatch: ['#0a0a0a', '#171717', '#e5e5e5'],
+  },
+  {
+    id: 'vscode-light',
+    label: 'VS Code Light',
+    base: 'light',
+    code: 'vs',
+    swatch: ['#ffffff', '#f3f3f3', '#007acc'],
+  },
+  {
+    id: 'vscode-dark',
+    label: 'VS Code Dark',
+    base: 'dark',
+    code: 'vs2015',
+    swatch: ['#1e1e1e', '#252526', '#007acc'],
+  },
+  {
+    id: 'github-light',
+    label: 'GitHub Light',
+    base: 'light',
+    code: 'github',
+    swatch: ['#ffffff', '#f6f8fa', '#0969da'],
+  },
+  {
+    id: 'github-dark',
+    label: 'GitHub Dark',
+    base: 'dark',
+    code: 'github-dark',
+    swatch: ['#0d1117', '#151b23', '#4493f8'],
+  },
+  {
+    id: 'dracula',
+    label: 'Dracula',
+    base: 'dark',
+    code: 'dracula',
+    swatch: ['#282a36', '#21222c', '#bd93f9'],
+  },
+  {
+    id: 'one-dark',
+    label: 'One Dark',
+    base: 'dark',
+    code: 'atom-one-dark',
+    swatch: ['#282c34', '#21252b', '#61afef'],
+  },
+  {
+    id: 'nord',
+    label: 'Nord',
+    base: 'dark',
+    code: 'nord',
+    swatch: ['#2e3440', '#292e39', '#88c0d0'],
+  },
+];
+
+// Code cell colours per highlight.js sheet: background, text, border, line numbers.
+export const CODE_VARS = {
+  'mdr-dark': ['#1d222a', '#c0c6d3', '#30363d', '#6a707c'],
+  vs: ['#f8f8f8', '#000000', '#e5e5e5', '#237893'],
+  vs2015: ['#181818', '#dcdcdc', '#2b2b2b', '#6e7681'],
+  github: ['#f6f8fa', '#24292e', '#d0d7de', '#8b949e'],
+  'github-dark': ['#151b23', '#c9d1d9', '#30363d', '#6e7681'],
+  dracula: ['#21222c', '#f8f8f2', '#44475a', '#6272a4'],
+  'atom-one-dark': ['#21252b', '#abb2bf', '#3e4451', '#636d83'],
+  nord: ['#3b4252', '#d8dee9', '#4c566a', '#616e88'],
+};
+
+export function themeById(id) {
+  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+}

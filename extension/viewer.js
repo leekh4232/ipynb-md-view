@@ -3,6 +3,7 @@
 // and PDF export (plain or with an instructor mark in Teacher Mode).
 import { renderMarkdown, renderNotebook } from './vendor/render.js';
 import { DEFAULTS, MARKS, loadSettings, saveSettings } from './settings.js';
+import { THEMES, CODE_VARS, themeById } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -32,10 +33,32 @@ const imageCache = new Map(); // file URL -> blob URL
 
 // ---------- settings ----------
 
-function applyTheme(theme) {
-  root.dataset.viewerTheme = theme;
-  root.dataset.mdrTheme = theme;
-  document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('is-on', b.dataset.theme === theme));
+function applyTheme(id) {
+  const theme = themeById(id);
+  root.dataset.viewerTheme = theme.id;
+  root.dataset.viewerBase = theme.base;
+  root.dataset.mdrTheme = theme.base;
+  const [bg, fg, border, lineNumber] = CODE_VARS[theme.code];
+  root.dataset.mdrCodeBlockTheme = isDark(bg) ? 'dark' : 'light';
+  root.style.setProperty('--code-bg', bg);
+  root.style.setProperty('--code-fg', fg);
+  root.style.setProperty('--code-border', border);
+  root.style.setProperty('--line-number-color', lineNumber);
+  const link = $('v-code-theme');
+  const href = `media/themes/${theme.code}.css`;
+  if (link.getAttribute('href') !== href) {
+    link.dataset.loading = '1';
+    link.onload = link.onerror = () => delete link.dataset.loading;
+    link.setAttribute('href', href);
+  }
+  $('v-theme-name').textContent = theme.label;
+  $('v-theme-swatch').querySelectorAll('i').forEach((i, n) => (i.style.background = theme.swatch[n]));
+  themeMenu.querySelectorAll('[data-theme-id]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.themeId === theme.id)));
+}
+
+function isDark(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255) < 128;
 }
 
 function applyFont(scale) {
@@ -81,12 +104,46 @@ function keepPlace(change) {
   });
 }
 
-document.querySelectorAll('[data-theme]').forEach((button) =>
+// Theme menu: light themes first, then dark ones, each with its swatch.
+const themeMenu = $('v-theme-menu');
+themeMenu.innerHTML = ['light', 'dark']
+  .map(
+    (base) =>
+      `<div class="v-menu-title">${base === 'light' ? '라이트' : '다크'}</div>` +
+      THEMES.filter((t) => t.base === base)
+        .map(
+          (t) =>
+            `<button role="menuitemradio" data-theme-id="${t.id}"><span class="v-swatch">${t.swatch
+              .map((c) => `<i style="background:${c}"></i>`)
+              .join('')}</span><span>${t.label}</span></button>`
+        )
+        .join('')
+  )
+  .join('');
+themeMenu.querySelectorAll('[data-theme-id]').forEach((button) =>
   button.addEventListener('click', () => {
-    update({ theme: button.dataset.theme });
+    closeThemeMenu();
+    update({ theme: button.dataset.themeId });
     applyTheme(settings.theme);
+    refreshMinimap();
   })
 );
+function closeThemeMenu() {
+  themeMenu.hidden = true;
+  $('v-theme').setAttribute('aria-expanded', 'false');
+}
+$('v-theme').addEventListener('click', (event) => {
+  event.stopPropagation();
+  const open = themeMenu.hidden;
+  themeMenu.hidden = !open;
+  $('v-theme').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (event) => {
+  if (!themeMenu.hidden && !themeMenu.contains(event.target)) closeThemeMenu();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeThemeMenu();
+});
 $('v-font-down').addEventListener('click', () => stepFont(-1));
 $('v-font-up').addEventListener('click', () => stepFont(1));
 $('v-font-reset').addEventListener('click', () => setFont(1));
@@ -643,6 +700,7 @@ async function exportPdf(mark) {
   $('v-busy').hidden = false;
   const restore = paperMode();
   try {
+    await codeThemeLoaded();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     await resolveImages();
     const pad = `box-sizing:border-box;width:100%;padding:0 ${PAGE.margin}in;`;
@@ -681,6 +739,13 @@ async function exportPdf(mark) {
     restore();
     $('v-busy').hidden = true;
   }
+}
+
+// The code theme sheet swapped back to the PDF's must be in before printing.
+function codeThemeLoaded() {
+  const link = $('v-code-theme');
+  if (!link.dataset.loading) return Promise.resolve();
+  return new Promise((resolve) => link.addEventListener('load', resolve, { once: true }));
 }
 
 async function markDataUrl(mark) {

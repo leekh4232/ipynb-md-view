@@ -1,7 +1,7 @@
 // Settings kept in chrome.storage.local, shared by the popup and the viewer.
 export const DEFAULTS = {
   autoOpen: true, // open file:// .ipynb / .md in the viewer
-  theme: 'light', // 'light' | 'dark'
+  theme: 'light', // a theme id from themes.js
   fontScale: 1, // body text scale; 1 = original
   leftOpen: true, // outline sidebar
   rightOpen: true, // minimap

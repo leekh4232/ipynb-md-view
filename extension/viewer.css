@@ -24,7 +24,7 @@
   --code-border: #30363d;
   --line-number-color: #6a707c;
 }
-:root[data-viewer-theme="light"] {
+:root[data-viewer-base="light"] {
   --v-bg: #ffffff;
   --v-panel: #fafafa;
   --v-surface: #ffffff;
@@ -44,7 +44,7 @@
   --v-teacher: #dd7400;
   --v-live: #00a544;
 }
-:root[data-viewer-theme="dark"] {
+:root[data-viewer-base="dark"] {
   --v-bg: #0a0a0a;
   --v-panel: #171717;
   --v-surface: #171717;
@@ -66,7 +66,7 @@
 }
 /* Dark document: the Markdown Reader dark palette (data-mdr-theme="dark")
    plus the indigo sheet's own colours, on Orca's background. */
-:root[data-page-theme="indigo"][data-viewer-theme="dark"] {
+:root[data-page-theme="indigo"][data-viewer-base="dark"] {
   --indigo-ink: #f0f0f0;
   --indigo-sub: #acacac;
   --indigo-line: #2a2a2a;
@@ -85,6 +85,110 @@
   --border-color: #2a2a2a;
   --text-base: #f0f0f0;
   --bg-base: #0a0a0a;
+}
+
+/* ---- Named themes: chrome colours, then the document on top of the base ---- */
+:root[data-viewer-theme="vscode-light"] {
+  --v-bg: #ffffff; --v-panel: #f3f3f3; --v-surface: #ffffff; --v-muted: #e8e8e8;
+  --v-line: #e5e5e5; --v-input: #cecece; --v-ink: #3b3b3b; --v-sub: #616161; --v-faint: #8b8b8b;
+  --v-hover: #e8e8e8; --v-active: #e4e6f1; --v-primary: #007acc; --v-primary-ink: #ffffff; --v-ring: #0090f1;
+}
+:root[data-viewer-theme="vscode-dark"] {
+  --v-bg: #1e1e1e; --v-panel: #252526; --v-surface: #252526; --v-muted: #2d2d2d;
+  --v-line: #333333; --v-input: #3c3c3c; --v-ink: #cccccc; --v-sub: #9d9d9d; --v-faint: #8b8b8b;
+  --v-hover: #2a2d2e; --v-active: #37373d; --v-primary: #0e639c; --v-primary-ink: #ffffff; --v-ring: #007fd4;
+  --bg-base: #1e1e1e; --indigo-ink: #d4d4d4; --text-base: #d4d4d4; --indigo-soft: #252526; --indigo-line: #3c3c3c;
+  --indigo-chip-line: #3c3c3c; --indigo-accent: #4fc1ff; --primary-color: #4fc1ff; --border-color: #3c3c3c;
+}
+:root[data-viewer-theme="github-light"] {
+  --v-bg: #ffffff; --v-panel: #f6f8fa; --v-surface: #ffffff; --v-muted: #eff2f5;
+  --v-line: #d1d9e0; --v-input: #d1d9e0; --v-ink: #1f2328; --v-sub: #59636e; --v-faint: #818b98;
+  --v-hover: #eff2f5; --v-active: #e6eaef; --v-primary: #1f883d; --v-primary-ink: #ffffff; --v-ring: #0969da;
+}
+:root[data-viewer-theme="github-dark"] {
+  --v-bg: #0d1117; --v-panel: #151b23; --v-surface: #151b23; --v-muted: #212830;
+  --v-line: #3d444d; --v-input: #3d444d; --v-ink: #f0f6fc; --v-sub: #9198a1; --v-faint: #7d8590;
+  --v-hover: #212830; --v-active: #262c36; --v-primary: #238636; --v-primary-ink: #ffffff; --v-ring: #4493f8;
+  --bg-base: #0d1117; --indigo-ink: #f0f6fc; --text-base: #f0f6fc; --indigo-sub: #9198a1; --indigo-soft: #151b23;
+  --indigo-line: #3d444d; --indigo-chip-line: #3d444d; --indigo-accent: #4493f8; --primary-color: #4493f8; --border-color: #3d444d;
+}
+:root[data-viewer-theme="dracula"] {
+  --v-bg: #282a36; --v-panel: #21222c; --v-surface: #343746; --v-muted: #343746;
+  --v-line: #191a21; --v-input: #44475a; --v-ink: #f8f8f2; --v-sub: #c0c2d1; --v-faint: #8b8fa8;
+  --v-hover: #343746; --v-active: #44475a; --v-primary: #bd93f9; --v-primary-ink: #282a36; --v-ring: #bd93f9;
+  --v-teacher: #ffb86c; --v-live: #50fa7b;
+  --bg-base: #282a36; --indigo-ink: #f8f8f2; --text-base: #f8f8f2; --indigo-sub: #c0c2d1; --indigo-soft: #343746;
+  --indigo-line: #44475a; --indigo-chip-line: #44475a; --indigo-accent: #bd93f9; --primary-color: #bd93f9; --border-color: #44475a;
+}
+:root[data-viewer-theme="one-dark"] {
+  --v-bg: #282c34; --v-panel: #21252b; --v-surface: #2c313a; --v-muted: #2c313a;
+  --v-line: #181a1f; --v-input: #3e4451; --v-ink: #d7dae0; --v-sub: #9da5b4; --v-faint: #7f848e;
+  --v-hover: #2c313a; --v-active: #323842; --v-primary: #4d78cc; --v-primary-ink: #ffffff; --v-ring: #528bff;
+  --bg-base: #282c34; --indigo-ink: #d7dae0; --text-base: #d7dae0; --indigo-sub: #9da5b4; --indigo-soft: #2c313a;
+  --indigo-line: #3e4451; --indigo-chip-line: #3e4451; --indigo-accent: #61afef; --primary-color: #61afef; --border-color: #3e4451;
+}
+:root[data-viewer-theme="nord"] {
+  --v-bg: #2e3440; --v-panel: #292e39; --v-surface: #3b4252; --v-muted: #3b4252;
+  --v-line: #3b4252; --v-input: #4c566a; --v-ink: #eceff4; --v-sub: #b8c0cf; --v-faint: #8892a6;
+  --v-hover: #3b4252; --v-active: #434c5e; --v-primary: #88c0d0; --v-primary-ink: #2e3440; --v-ring: #88c0d0;
+  --v-teacher: #ebcb8b; --v-live: #a3be8c;
+  --bg-base: #2e3440; --indigo-ink: #eceff4; --text-base: #eceff4; --indigo-sub: #b8c0cf; --indigo-soft: #3b4252;
+  --indigo-line: #4c566a; --indigo-chip-line: #4c566a; --indigo-accent: #88c0d0; --primary-color: #88c0d0; --border-color: #4c566a;
+}
+/* Code blocks take the code theme's colours (themes.js CODE_VARS), fenced
+   blocks in Markdown included, so a page has one code look. */
+.mdr-content .jp-InputArea-editor pre.hljs,
+.mdr-content .markdown-body pre,
+.mdr-content .markdown-body pre.hljs {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-color: var(--code-border);
+}
+
+/* ---- Theme menu ---- */
+.v-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--v-line);
+  border-radius: 8px;
+  background: var(--v-muted);
+  color: var(--v-ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.v-theme-btn:hover {
+  background: var(--v-hover);
+}
+.v-swatch {
+  display: inline-flex;
+  overflow: hidden;
+  width: 30px;
+  height: 16px;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+.v-swatch i {
+  flex: 1;
+}
+.v-theme-menu {
+  min-width: 220px;
+}
+.v-theme-menu .v-menu-title:not(:first-child) {
+  border-top: 1px solid var(--v-line);
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.v-theme-menu button[aria-checked="true"]::after {
+  content: "";
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--v-ink);
 }
 
 [hidden] {
@@ -751,7 +855,8 @@ body:not(.v-right-open) #v-right {
     display: none;
   }
   .v-seg span,
-  .v-switch span {
+  .v-switch span,
+  #v-theme-name {
     display: none;
   }
 }
