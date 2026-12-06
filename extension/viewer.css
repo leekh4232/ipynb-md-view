@@ -84,7 +84,7 @@ html,
 body {
   height: 100%;
   overflow: hidden;
-  background: var(--v-bg);
+  background: var(--bg-base);
 }
 body::before {
   content: "";
@@ -585,13 +585,9 @@ body.v-right-open #v-viewer {
 }
 #v-paper {
   width: min(var(--v-doc-w), calc(100% - 48px));
-  margin: calc(var(--v-gap) + 16px) auto 72px;
-  padding: 12px 52px;
+  margin: 8px auto 72px;
+  padding: 0 32px;
   box-sizing: border-box;
-  background: var(--bg-base);
-  border: 1px solid var(--v-line);
-  border-radius: 22px;
-  box-shadow: var(--v-shadow);
 }
 #v-paper #capture-root {
   width: auto;
@@ -792,7 +788,7 @@ body:not(.v-right-open) #v-right {
 }
 @media (max-width: 640px) {
   #v-paper {
-    padding: 4px 18px;
+    padding: 0 16px;
     width: calc(100% - 16px);
     margin: 8px auto 32px;
   }
