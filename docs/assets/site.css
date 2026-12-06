@@ -35,7 +35,7 @@ body {
   overflow-wrap: anywhere;
 }
 a { color: var(--accent); text-underline-offset: 3px; }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 code {
   font-family: Menlo, Consolas, monospace;
   font-size: 0.88em;
