@@ -12,6 +12,11 @@ document.getElementById('open').addEventListener('click', () => {
   window.close();
 });
 
+document.getElementById('options').addEventListener('click', () => {
+  chrome.runtime.openOptionsPage();
+  window.close();
+});
+
 if (!(await chrome.extension.isAllowedFileSchemeAccess())) {
   document.getElementById('access').hidden = false;
   document.getElementById('details').addEventListener('click', () => {

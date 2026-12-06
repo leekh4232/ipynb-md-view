@@ -2,7 +2,7 @@
 // sheets, and adds the outline sidebar, the minimap, theme and font controls
 // and PDF export (plain or with an instructor mark in Teacher Mode).
 import { renderMarkdown, renderNotebook } from './vendor/render.js';
-import { DEFAULTS, MARKS, loadSettings, saveSettings } from './settings.js';
+import { DEFAULTS, MARKS, PAPER_SIZES, loadSettings, saveSettings, splitTags } from './settings.js';
 import { THEMES, CODE_VARS, themeById } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,13 +16,7 @@ const mmContent = $('v-mm-content');
 const mmView = $('v-mm-view');
 
 const FONT_STEPS = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.75, 2];
-const BASE_FONT_PX = 16; // NotePDF's baseFontSize
-const BASE_DOC_W = 860; // document column at the original size
-const POLL_MS = 1000;
-// PDF page: A4 with NotePDF's 48 px (0.5 in) margin and running header/footer.
-const PAGE = { paperWidth: 8.27, paperHeight: 11.69, margin: 0.5 };
-// Single quotes only: it goes inside a style="..." attribute.
-const RUNNING = "font-size:10px;color:#909090;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;";
+const RUNNING = "color:#909090;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;";
 
 let settings = { ...DEFAULTS };
 let source = null; // { name, kind: 'ipynb' | 'md', url?: file URL, text }
@@ -62,8 +56,8 @@ function isDark(hex) {
 }
 
 function applyFont(scale) {
-  root.style.fontSize = `${BASE_FONT_PX * scale}px`;
-  root.style.setProperty('--v-doc-w', `${Math.round(BASE_DOC_W * Math.min(scale, 1.6))}px`);
+  root.style.fontSize = `${settings.baseFontSize * scale}px`;
+  root.style.setProperty('--v-doc-w', `${Math.round(settings.docWidth * Math.min(scale, 1.6))}px`);
   $('v-font-reset').textContent = scale === 1 ? '원본' : `${Math.round(scale * 100)}%`;
   $('v-font-down').disabled = scale <= FONT_STEPS[0];
   $('v-font-up').disabled = scale >= FONT_STEPS[FONT_STEPS.length - 1];
@@ -82,7 +76,30 @@ function applyTeacher() {
   if (!settings.teacherMode) closeMarkMenu();
 }
 
+// Options-page settings that only need CSS: fonts, line numbers, table cells
+// and the PDF's forced page starts.
+function applyDocumentOptions() {
+  root.dataset.tableNowrap = settings.tableNowrap;
+  if (settings.showLineNumbers === 'auto') delete root.dataset.lineNumbers;
+  else root.dataset.lineNumbers = settings.showLineNumbers;
+  const breakAt = { h1: 'h1', 'h1-h2': 'h1, .mdr-content h2' }[settings.pageBreakBefore];
+  const css = [
+    settings.bodyFontFamily && `body .mdr-content, .mdr-content .markdown-body { font-family: ${settings.bodyFontFamily} !important; }`,
+    settings.codeFontFamily &&
+      `.mdr-content pre, .mdr-content code, .mdr-content .jp-RenderedText { font-family: ${settings.codeFontFamily} !important; }`,
+    breakAt && `@media print { .mdr-content ${breakAt} { break-before: page; } }`,
+  ].filter(Boolean);
+  let style = $('v-user-css');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'v-user-css';
+    document.head.appendChild(style);
+  }
+  style.textContent = css.join('\n');
+}
+
 function applyAll() {
+  applyDocumentOptions();
   applyTheme(settings.theme);
   applyFont(settings.fontScale);
   applyPanels();
@@ -175,10 +192,16 @@ $('v-teacher').addEventListener('click', () => {
 });
 
 // The popup changes the same settings.
+// Settings that change what is rendered, not only how it looks.
+const RENDER_KEYS = ['hideCodeCells', 'hideOutputs', 'excludeCellTags', 'breakBeforeTags', 'tocDepth'];
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  for (const [key, { newValue }] of Object.entries(changes)) settings[key] = newValue;
+  // A cleared storage (options page reset) reports the old values only.
+  for (const [key, change] of Object.entries(changes)) settings[key] = 'newValue' in change ? change.newValue : DEFAULTS[key];
   applyAll();
+  if (source && Object.keys(changes).some((k) => RENDER_KEYS.includes(k))) show(source, false);
+  if ('liveReload' in changes || 'pollSeconds' in changes) startPolling();
+  refreshMinimap();
 });
 
 // ---------- loading ----------
@@ -254,7 +277,12 @@ function show(next, restoreScroll) {
     let html;
     if (next.kind === 'ipynb') {
       const nb = JSON.parse(next.text);
-      html = renderNotebook(nb);
+      html = renderNotebook(nb, {
+        hideCodeCells: settings.hideCodeCells,
+        hideOutputs: settings.hideOutputs,
+        excludeCellTags: splitTags(settings.excludeCellTags),
+        breakBeforeTags: splitTags(settings.breakBeforeTags),
+      });
       meta = notebookMeta(nb);
     } else {
       html = renderMarkdown(next.text);
@@ -401,6 +429,7 @@ async function resolveImages() {
 let poll = 0;
 function startPolling() {
   stopPolling();
+  if (!settings.liveReload || !source?.url) return;
   poll = setInterval(async () => {
     if (!source?.url || document.hidden) return;
     try {
@@ -415,7 +444,7 @@ function startPolling() {
     } catch {
       // the file may be mid-save; try again next time
     }
-  }, POLL_MS);
+  }, Math.max(0.5, settings.pollSeconds) * 1000);
 }
 function stopPolling() {
   clearInterval(poll);
@@ -434,7 +463,8 @@ function savedScroll(url) {
 function buildToc() {
   toc.textContent = '';
   current = -1;
-  headings = source ? [...doc.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.textContent.trim()) : [];
+  const levels = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].slice(0, settings.tocDepth).join(', ');
+  headings = source ? [...doc.querySelectorAll(levels)].filter((h) => h.textContent.trim()) : [];
   const minLevel = headings.reduce((m, h) => Math.min(m, Number(h.tagName[1])), 6);
   links = headings.map((h) => {
     const level = Number(h.tagName[1]);
@@ -676,6 +706,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeMarkMenu();
 });
 $('v-pdf').addEventListener('click', () => void exportPdf(null));
+$('v-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('v-pdf-lock').addEventListener('click', () => void exportWithPassword(null));
 
 // Asks for the password (remembered one filled in), then converts.
@@ -689,7 +720,7 @@ async function exportWithPassword(mark) {
   $('v-pw-remember').checked = Boolean(pdfPassword);
   $('v-pw-desc').textContent =
     (mark ? `강사 마크(${MARKS.find((m) => m.mark === mark).label})를 넣고 ` : '') +
-    '이 비밀번호를 알아야 PDF를 열 수 있습니다. 인쇄·복사·편집은 막고 메모와 양식 입력만 허용합니다';
+    `이 비밀번호를 알아야 PDF를 열 수 있습니다. ${permissionText()}`;
   const password = await new Promise((resolve) => {
     const done = (value) => {
       pwDialog.removeEventListener('close', onClose);
@@ -705,6 +736,13 @@ async function exportWithPassword(mark) {
   await chrome.storage.local.set({ pdfPassword: $('v-pw-remember').checked ? password : '' });
   await exportPdf(mark, password);
 }
+function permissionText() {
+  const names = { 'annot-forms': '메모·양식 입력', print: '인쇄', copy: '복사', modify: '편집' };
+  const allowed = Object.keys(names).filter((k) => settings.pdfPermissions.includes(k));
+  const blocked = Object.keys(names).filter((k) => !allowed.includes(k));
+  if (blocked.length === 0) return '열고 나면 모든 작업을 허용합니다';
+  return `${blocked.map((k) => names[k]).join('·')}은 막고${allowed.length ? ` ${allowed.map((k) => names[k]).join('·')}만 허용합니다` : ' 아무 작업도 허용하지 않습니다'}`;
+}
 $('v-pw-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (!$('v-pw-input').value) return;
@@ -717,12 +755,13 @@ $('v-pw-show').addEventListener('click', () => {
   input.focus();
 });
 
-// The PDF is paper: light theme and the original font size, whatever the
-// screen shows. Returns a function that puts the screen settings back.
+// The PDF is paper: NotePDF's light look (unless pdfLook is 'screen') at the
+// base font size, whatever the screen shows. Returns a function that puts
+// the screen settings back.
 function paperMode() {
   const theme = settings.theme;
   const scale = settings.fontScale;
-  applyTheme('light');
+  if (settings.pdfLook !== 'screen') applyTheme('light');
   applyFont(1);
   return () => {
     applyTheme(theme);
@@ -747,20 +786,25 @@ async function exportPdf(mark, password = '') {
     await codeThemeLoaded();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     await resolveImages();
-    const pad = `box-sizing:border-box;width:100%;padding:0 ${PAGE.margin}in;`;
+    const page = pageSetup();
+    const vars = { file: escapeHtml(title), date: localDate(), page: '<span class="pageNumber"></span>', total: '<span class="totalPages"></span>' };
+    const band = (text, align, fontPx) =>
+      `<div style="box-sizing:border-box;width:100%;padding:0 ${page.margin}in;${RUNNING}font-size:${fontPx}px;text-align:${align};">${text}</div>`;
+    // Like NotePDF, no running text when the margin cannot hold it.
+    const room = settings.pdfPageMargin >= settings.headerFooterFontSize * 2;
     const header = mark
-      ? `<div style="${pad}text-align:right;"><img src="${await markDataUrl(mark)}" style="height:20px;" /></div>`
-      : `<div style="${pad}${RUNNING}text-align:right;">${escapeHtml(title)}</div>`;
-    const footer = `<div style="${pad}${RUNNING}text-align:right;"><span class="pageNumber"></span> / <span class="totalPages"></span></div>`;
+      ? band(`<img src="${await markDataUrl(mark)}" style="height:20px;" />`, 'right', settings.headerFooterFontSize)
+      : band(room ? fill(settings.headerText, vars) : '', settings.headerAlign, settings.headerFooterFontSize);
+    const footer = band(room ? fill(settings.footerText, vars) : '', settings.footerAlign, settings.headerFooterFontSize);
     const result = await chrome.runtime.sendMessage({
       type: 'print',
       options: {
-        paperWidth: PAGE.paperWidth,
-        paperHeight: PAGE.paperHeight,
-        marginTop: PAGE.margin,
-        marginBottom: PAGE.margin,
-        marginLeft: PAGE.margin,
-        marginRight: PAGE.margin,
+        paperWidth: page.width,
+        paperHeight: page.height,
+        marginTop: page.margin,
+        marginBottom: page.margin,
+        marginLeft: page.margin,
+        marginRight: page.margin,
         headerTemplate: header,
         footerTemplate: footer,
       },
@@ -769,11 +813,15 @@ async function exportPdf(mark, password = '') {
     let bytes = Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0));
     if (password) {
       const { encryptPdf } = await import('./vendor/encrypt.js');
-      bytes = await encryptPdf(bytes, password);
+      bytes = await encryptPdf(bytes, password, {
+        ownerPassword: settings.ownerPassword || password,
+        permissions: settings.pdfPermissions,
+      });
     }
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    const filename = `${title}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
-    await chrome.downloads.download({ url, filename, conflictAction: 'uniquify' });
+    const base = fill(settings.outputFileName || '{name}', { name: title, date: localDate() }).trim() || title;
+    const filename = `${base}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
+    await chrome.downloads.download({ url, filename, conflictAction: 'uniquify', saveAs: settings.saveAs });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     const notes = [mark && `강사 마크: ${MARKS.find((m) => m.mark === mark).label}`, password && '비밀번호 걸림'].filter(Boolean);
     toast(`${filename} 을(를) 다운로드 폴더에 저장했습니다${notes.length ? ` (${notes.join(', ')})` : ''}`);
@@ -788,6 +836,22 @@ async function exportPdf(mark, password = '') {
     restore();
     $('v-busy').hidden = true;
   }
+}
+
+// Paper size in inches from the options (NotePDF's table, in mm).
+function pageSetup() {
+  const [short, long] = PAPER_SIZES[settings.pdfPageSize] ?? PAPER_SIZES.A4;
+  const [w, h] = settings.pdfPageOrientation === 'landscape' ? [long, short] : [short, long];
+  return { width: w / 25.4, height: h / 25.4, margin: settings.pdfPageMargin / 96 };
+}
+
+function fill(template, vars) {
+  return String(template).replace(/\{(\w+)\}/g, (whole, key) => (key in vars ? vars[key] : whole));
+}
+
+function localDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // The code theme sheet swapped back to the PDF's must be in before printing.
