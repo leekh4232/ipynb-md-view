@@ -4,8 +4,6 @@
 export const DEFAULTS = {
   // general
   autoOpen: true, // open file:// .ipynb / .md in the viewer
-  teacherMode: false, // show the instructor-mark PDF button
-  mark: 'all', // last instructor mark chosen
   // view
   theme: 'light', // a theme id from themes.js
   baseFontSize: 16, // root font size in px; the body text is 0.875 of it
@@ -45,12 +43,6 @@ export const DEFAULTS = {
   ownerPassword: '', // '' = same as the password
   pdfPermissions: ['annot-forms'], // print | copy | modify | annot-forms
 };
-
-export const MARKS = [
-  { mark: 'all', label: '통합', description: '주영아 · 이광호 강사' },
-  { mark: 'hossam', label: '호쌤', description: '이광호 강사' },
-  { mark: 'jussam', label: '쭈쌤', description: '주영아 강사' },
-];
 
 // Paper sizes in millimetres as [short edge, long edge] (NotePDF paper.ts).
 const px = (s, l) => [(s * 25.4) / 96, (l * 25.4) / 96];
@@ -116,7 +108,7 @@ export const SCHEMA = [
       { key: 'pdfPageOrientation', label: '용지 방향', type: 'select', options: opts([['portrait', '세로'], ['landscape', '가로']]) },
       { key: 'pdfPageMargin', label: '페이지 여백', type: 'number', min: 0, max: 150, step: 2, unit: 'px', help: '네 변 공통. 48px = 0.5in' },
       { key: 'pageBreakBefore', label: '새 쪽을 시작할 제목', type: 'select', options: opts([['none', '나누지 않음'], ['h1', '1수준 제목'], ['h1-h2', '1 · 2수준 제목']]) },
-      { key: 'headerText', label: '머릿말', type: 'text', placeholder: '{file}', help: '자리표시자 {file} {date} {page} {total}. 비우면 없음. Teacher Mode 강사 PDF에서는 강사 마크로 바뀝니다' },
+      { key: 'headerText', label: '머릿말', type: 'text', placeholder: '{file}', help: '자리표시자 {file} {date} {page} {total}. 비우면 없음.' },
       { key: 'headerAlign', label: '머릿말 위치', type: 'select', options: opts([['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) },
       { key: 'footerText', label: '꼬릿말', type: 'text', placeholder: '{page} / {total}', help: '자리표시자 {file} {date} {page} {total}. 비우면 없음' },
       { key: 'footerAlign', label: '꼬릿말 위치', type: 'select', options: opts([['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]) },
@@ -145,8 +137,6 @@ export const SCHEMA = [
     title: '일반',
     fields: [
       { key: 'autoOpen', label: '파일 자동으로 열기', type: 'toggle', help: 'file:// 의 .ipynb · .md 를 이 뷰어로 엽니다' },
-      { key: 'teacherMode', label: 'Teacher Mode', type: 'toggle', help: '툴바에 강사 마크를 넣는 강사 PDF 단추를 보입니다' },
-      { key: 'mark', label: '기본 강사 마크', type: 'select', options: MARKS.map((m) => ({ value: m.mark, label: `${m.label} (${m.description})` })) },
     ],
   },
 ];

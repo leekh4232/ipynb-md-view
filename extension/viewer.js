@@ -1,8 +1,8 @@
 // The viewer page: renders a .ipynb / .md file with NotePDF's renderer and
 // sheets, and adds the outline sidebar, the minimap, theme and font controls
-// and PDF export (plain or with an instructor mark in Teacher Mode).
+// and PDF export (plain or with a password).
 import { renderMarkdown, renderNotebook } from './vendor/render.js';
-import { DEFAULTS, MARKS, PAPER_SIZES, loadSettings, saveSettings, splitTags } from './settings.js';
+import { DEFAULTS, PAPER_SIZES, loadSettings, saveSettings, splitTags } from './settings.js';
 import { THEMES, CODE_VARS, themeById } from './themes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,12 +71,6 @@ function applyPanels() {
   $('v-toggle-right').setAttribute('aria-pressed', String(settings.rightOpen));
 }
 
-function applyTeacher() {
-  $('v-teacher').setAttribute('aria-checked', String(settings.teacherMode));
-  $('v-teacher-pdf-wrap').hidden = !settings.teacherMode;
-  if (!settings.teacherMode) closeMarkMenu();
-}
-
 // Options-page settings that only need CSS: fonts, line numbers, table cells
 // and the PDF's forced page starts.
 function applyDocumentOptions() {
@@ -104,7 +98,6 @@ function applyAll() {
   applyTheme(settings.theme);
   applyFont(settings.fontScale);
   applyPanels();
-  applyTeacher();
 }
 
 function update(values) {
@@ -186,11 +179,6 @@ $('v-toggle-right').addEventListener('click', () => {
   update({ rightOpen: !settings.rightOpen });
   keepPlace(applyPanels);
 });
-$('v-teacher').addEventListener('click', () => {
-  update({ teacherMode: !settings.teacherMode });
-  applyTeacher();
-  toast(settings.teacherMode ? 'Teacher Mode를 켰습니다. 강사 PDF 단추로 강사 마크를 넣을 수 있습니다' : 'Teacher Mode를 껐습니다');
-});
 
 // The popup changes the same settings.
 // Settings that change what is rendered, not only how it looks.
@@ -254,7 +242,6 @@ function showEmpty(hint = '') {
   $('v-hint').textContent = hint;
   $('v-pdf').disabled = true;
   $('v-pdf-lock').disabled = true;
-  $('v-teacher-pdf').disabled = true;
   buildToc();
   refreshMinimap();
 }
@@ -299,7 +286,6 @@ function show(next, restoreScroll) {
   $('v-empty').hidden = true;
   $('v-pdf').disabled = false;
   $('v-pdf-lock').disabled = false;
-  $('v-teacher-pdf').disabled = false;
 
   fixLinks();
   buildToc();
@@ -750,58 +736,20 @@ new ResizeObserver(() => {
 
 // ---------- PDF ----------
 
-const markMenu = $('v-mark-menu');
-function buildMarkMenu() {
-  markMenu.innerHTML =
-    '<div class="v-menu-title">강사 마크를 모든 페이지 오른쪽 위에 넣습니다</div>' +
-    MARKS.map(
-      (m) =>
-        `<button role="menuitem" data-mark="${m.mark}"><img class="v-mark-img" src="media/marks/${m.mark}.png" alt="" />` +
-        `<span class="v-mark-text"><b>${m.label}</b><small>${m.description}</small></span></button>`
-    ).join('') +
-    '<label class="v-menu-option"><input type="checkbox" id="v-mark-lock" /> 비밀번호 걸기</label>';
-  markMenu.querySelectorAll('[data-mark]').forEach((b) =>
-    b.addEventListener('click', () => {
-      closeMarkMenu();
-      update({ mark: b.dataset.mark });
-      if ($('v-mark-lock').checked) void exportWithPassword(b.dataset.mark);
-      else void exportPdf(b.dataset.mark);
-    })
-  );
-}
-function closeMarkMenu() {
-  markMenu.hidden = true;
-  $('v-teacher-pdf').setAttribute('aria-expanded', 'false');
-}
-$('v-teacher-pdf').addEventListener('click', (event) => {
-  event.stopPropagation();
-  const open = markMenu.hidden;
-  markMenu.hidden = !open;
-  $('v-teacher-pdf').setAttribute('aria-expanded', String(open));
-  markMenu.querySelectorAll('[data-mark]').forEach((b) => b.classList.toggle('is-last', b.dataset.mark === settings.mark));
-});
-document.addEventListener('click', (event) => {
-  if (!markMenu.hidden && !markMenu.contains(event.target)) closeMarkMenu();
-});
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeMarkMenu();
-});
-$('v-pdf').addEventListener('click', () => void exportPdf(null));
+$('v-pdf').addEventListener('click', () => void exportPdf());
 $('v-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
-$('v-pdf-lock').addEventListener('click', () => void exportWithPassword(null));
+$('v-pdf-lock').addEventListener('click', () => void exportWithPassword());
 
 // Asks for the password (remembered one filled in), then converts.
 const pwDialog = $('v-pw');
-async function exportWithPassword(mark) {
+async function exportWithPassword() {
   if (!source) return;
   const { pdfPassword } = await chrome.storage.local.get({ pdfPassword: '' });
   const input = $('v-pw-input');
   input.value = pdfPassword;
   input.type = 'password';
   $('v-pw-remember').checked = Boolean(pdfPassword);
-  $('v-pw-desc').textContent =
-    (mark ? `강사 마크(${MARKS.find((m) => m.mark === mark).label})를 넣고 ` : '') +
-    `이 비밀번호를 알아야 PDF를 열 수 있습니다. ${permissionText()}`;
+  $('v-pw-desc').textContent = `이 비밀번호를 알아야 PDF를 열 수 있습니다. ${permissionText()}`;
   const password = await new Promise((resolve) => {
     const done = (value) => {
       pwDialog.removeEventListener('close', onClose);
@@ -815,7 +763,7 @@ async function exportWithPassword(mark) {
   });
   if (!password) return;
   await chrome.storage.local.set({ pdfPassword: $('v-pw-remember').checked ? password : '' });
-  await exportPdf(mark, password);
+  await exportPdf(password);
 }
 function permissionText() {
   const names = { 'annot-forms': '메모·양식 입력', print: '인쇄', copy: '복사', modify: '편집' };
@@ -858,7 +806,7 @@ window.addEventListener('afterprint', () => {
   restorePrint = null;
 });
 
-async function exportPdf(mark, password = '') {
+async function exportPdf(password = '') {
   if (!source) return;
   const title = source.name.replace(/\.(ipynb|md|markdown)$/i, '');
   $('v-busy').hidden = false;
@@ -873,9 +821,7 @@ async function exportPdf(mark, password = '') {
       `<div style="box-sizing:border-box;width:100%;padding:0 ${page.margin}in;${RUNNING}font-size:${fontPx}px;text-align:${align};">${text}</div>`;
     // Like NotePDF, no running text when the margin cannot hold it.
     const room = settings.pdfPageMargin >= settings.headerFooterFontSize * 2;
-    const header = mark
-      ? band(`<img src="${await markDataUrl(mark)}" style="height:20px;" />`, 'right', settings.headerFooterFontSize)
-      : band(room ? fill(settings.headerText, vars) : '', settings.headerAlign, settings.headerFooterFontSize);
+    const header = band(room ? fill(settings.headerText, vars) : '', settings.headerAlign, settings.headerFooterFontSize);
     const footer = band(room ? fill(settings.footerText, vars) : '', settings.footerAlign, settings.headerFooterFontSize);
     const result = await chrome.runtime.sendMessage({
       type: 'print',
@@ -904,8 +850,7 @@ async function exportPdf(mark, password = '') {
     const filename = `${base}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
     await chrome.downloads.download({ url, filename, conflictAction: 'uniquify', saveAs: settings.saveAs });
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    const notes = [mark && `강사 마크: ${MARKS.find((m) => m.mark === mark).label}`, password && '비밀번호 걸림'].filter(Boolean);
-    toast(`${filename} 을(를) 다운로드 폴더에 저장했습니다${notes.length ? ` (${notes.join(', ')})` : ''}`);
+    toast(`${filename} 을(를) 다운로드 폴더에 저장했습니다${password ? ' (비밀번호 걸림)' : ''}`);
   } catch (error) {
     const message = String(error?.message ?? error);
     if (/already attached|Another debugger/i.test(message)) {
@@ -940,15 +885,6 @@ function codeThemeLoaded() {
   const link = $('v-code-theme');
   if (!link.dataset.loading) return Promise.resolve();
   return new Promise((resolve) => link.addEventListener('load', resolve, { once: true }));
-}
-
-async function markDataUrl(mark) {
-  const blob = await (await fetch(chrome.runtime.getURL(`media/marks/${mark}.png`))).blob();
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.readAsDataURL(blob);
-  });
 }
 
 // ---------- drop and file picker ----------
@@ -1017,7 +953,6 @@ function escapeHtml(text) {
 
 settings = await loadSettings();
 applyAll();
-buildMarkMenu();
 const fileParam = new URLSearchParams(location.search).get('file');
 if (fileParam) await openUrl(fileParam);
 else showEmpty();

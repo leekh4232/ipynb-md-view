@@ -1,7 +1,7 @@
 import { loadSettings, saveSettings } from './settings.js';
 
 const settings = await loadSettings();
-for (const key of ['autoOpen', 'teacherMode']) {
+for (const key of ['autoOpen']) {
   const box = document.getElementById(key);
   box.checked = settings[key];
   box.addEventListener('change', () => saveSettings({ [key]: box.checked }));

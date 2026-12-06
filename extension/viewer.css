@@ -295,7 +295,6 @@ button {
 
 .v-icon,
 .v-seg,
-.v-switch,
 .v-primary {
   display: inline-flex;
   align-items: center;
@@ -315,8 +314,7 @@ button {
   color: var(--v-sub);
 }
 .v-icon:hover,
-.v-seg:hover:not(:disabled),
-.v-switch:hover {
+.v-seg:hover:not(:disabled) {
   background: var(--v-hover);
   color: var(--v-ink);
 }
@@ -353,42 +351,6 @@ button {
   min-width: 48px;
   font-variant-numeric: tabular-nums;
 }
-.v-switch {
-  padding: 0 8px;
-  color: var(--v-sub);
-}
-.v-switch i {
-  position: relative;
-  width: 26px;
-  height: 15px;
-  border-radius: 999px;
-  background: var(--v-input);
-  transition: background-color 0.15s;
-}
-.v-switch i::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s;
-}
-.v-switch[aria-checked="true"] {
-  color: var(--v-ink);
-}
-.v-switch[aria-checked="true"] svg {
-  color: var(--v-teacher);
-}
-.v-switch[aria-checked="true"] i {
-  background: var(--v-teacher);
-}
-.v-switch[aria-checked="true"] i::after {
-  transform: translateX(11px);
-}
 .v-primary {
   padding: 0 10px;
   background: var(--v-primary);
@@ -401,17 +363,6 @@ button {
 .v-primary:disabled {
   opacity: 0.4;
   cursor: default;
-}
-.v-teacher-pdf {
-  background: transparent;
-  color: var(--v-ink);
-  border-color: var(--v-input);
-}
-.v-teacher-pdf svg:first-child {
-  color: var(--v-teacher);
-}
-.v-teacher-pdf:hover:not(:disabled) {
-  background: var(--v-hover);
 }
 .v-caret {
   width: 13px !important;
@@ -459,32 +410,6 @@ button {
 .v-menu button:hover {
   background: var(--v-hover);
 }
-.v-menu button.is-last::after {
-  content: "최근";
-  margin-left: auto;
-  font-size: 10.5px;
-  color: var(--v-faint);
-}
-.v-mark-text b {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-}
-.v-mark-text small {
-  color: var(--v-sub);
-  font-size: 11px;
-}
-.v-mark-img {
-  width: 68px;
-  height: 20px;
-  object-fit: contain;
-  object-position: left center;
-  padding: 3px 5px;
-  border-radius: 5px;
-  background: #fff;
-  border: 1px solid var(--v-line);
-  flex: none;
-}
 
 /* ---- Password ---- */
 .v-lock {
@@ -494,17 +419,6 @@ button {
 .v-lock:disabled {
   opacity: 0.4;
   cursor: default;
-}
-.v-menu .v-menu-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  padding: 8px 8px 4px;
-  border-top: 1px solid var(--v-line);
-  color: var(--v-sub);
-  font-size: 12px;
-  cursor: pointer;
 }
 #v-pw {
   width: min(360px, calc(100% - 32px));
@@ -956,7 +870,6 @@ body:not(.v-right-open) #v-right {
     display: none;
   }
   .v-seg span,
-  .v-switch span,
   #v-theme-name {
     display: none;
   }

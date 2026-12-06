@@ -13,8 +13,7 @@
 | 색상 테마 | 라이트: Orca Light · VS Code Light · GitHub Light. 다크: Orca Dark · VS Code Dark · GitHub Dark · Dracula · One Dark · Nord. 코드 블록도 같은 이름의 코드 테마로 바뀜. PDF는 테마와 상관없이 NotePDF 기본 모양(Indigo + Markdown Reader Dark 코드)으로 만듦 |
 | 글자 크기 | `−` · `원본` · `+` (70~200%). `원본`은 환경 설정의 기본 글자 크기. PDF는 원본 크기로 만듦 |
 | PDF 변환 | 기본은 A4, 여백 48px(0.5in), 머릿말에 파일 이름, 꼬릿말에 `쪽 / 전체 쪽`. 글자 선택·검색 가능, 제목이 책갈피가 됨. 다운로드 폴더에 저장하고 같은 이름이 있으면 번호를 붙임. 용지·여백·머릿말 등은 환경 설정에서 바꿈 |
-| Teacher Mode | 켜면 **강사 PDF** 단추가 생김. 통합 · 호쌤 · 쭈쌤 중 고른 강사 마크를 모든 페이지 오른쪽 위에 넣음 |
-| 비밀번호 PDF | **PDF** 옆 자물쇠 단추, 또는 강사 PDF 메뉴의 **비밀번호 걸기**. NotePDF와 같이 AES-256으로 암호화하고 메모 · 양식 입력만 허용(인쇄 · 복사 · 편집은 막음). 입력한 비밀번호로 소유자 권한도 풀림. **이 비밀번호를 기억하기**를 켜면 다음에 미리 채워 둠 |
+| 비밀번호 PDF | **PDF** 옆 자물쇠 단추. NotePDF와 같이 AES-256으로 암호화하고 메모 · 양식 입력만 허용(인쇄 · 복사 · 편집은 막음). 입력한 비밀번호로 소유자 권한도 풀림. **이 비밀번호를 기억하기**를 켜면 다음에 미리 채워 둠 |
 | 자동 새로 고침 | 파일이 바뀌면 1초 안에 다시 그림. 읽던 위치 유지. 끌어다 놓거나 **파일 열기**로 연 파일, 문서가 링크한 그림 파일도 감시함. 셋 다 환경 설정에서 켜고 끔 |
 | 끌어다 놓기 | 뷰어 창에 파일을 끌어다 놓거나 **파일 열기**로 고름 |
 
@@ -53,8 +52,6 @@
 | 비밀번호 | 소유자 비밀번호 | 비움(열기 비밀번호와 같음) | |
 | 비밀번호 | 허용할 작업 | 메모 · 양식 입력 | 메모 · 양식 입력 · 인쇄 · 글자 복사 · 편집 |
 | 일반 | 파일 자동으로 열기 | 켬 | 켬 · 끔 |
-| 일반 | Teacher Mode | 끔 | 켬 · 끔 |
-| 일반 | 기본 강사 마크 | 통합 | 통합 · 호쌤 · 쭈쌤 |
 
 </details>
 
@@ -69,6 +66,25 @@
 
 `chrome.debugger` 의 `Page.printToPDF` 로 만듭니다. 변환하는 동안 크롬 위쪽에 "디버깅을 시작했습니다" 알림줄이 잠깐 보입니다. 그 탭에 개발자 도구가 열려 있으면 변환할 수 없습니다.
 
+## 배포
+
+`main` 에 push한 커밋 메시지에 `build` 가 들어 있을 때만 `.github/workflows/build-and-publish.yml` 이 돕니다. NotePDF와 같은 방식입니다.
+
+- 버전 올림: 메시지에 `major` · `minor` 가 있으면 그 자리, 없으면 patch. `package.json` 과 `extension/manifest.json` 을 함께 올림
+- 묶기: `npm run pack` 으로 zip을 만듦
+- 스토어 제출: Chrome Web Store API v2로 올리고 심사를 요청함. 심사를 통과하면 대시보드에 정한 공개 범위로 나감
+- 기록: `chore: release vX.Y.Z [skip ci]` 커밋과 태그를 push하고 GitHub Release에 zip을 붙임
+
+저장소 Secrets에 아래 세 값이 있어야 스토어에 제출합니다. 없으면 스토어 단계만 건너뛰고 Release는 만듭니다.
+
+| Secret | 값 |
+|:--|:--|
+| `CWS_PUBLISHER_ID` | 개발자 대시보드 **Publisher > Settings** 의 게시자 ID |
+| `CWS_EXTENSION_ID` | 스토어 항목 ID(32자) |
+| `CWS_SERVICE_ACCOUNT_KEY` | Chrome Web Store API를 켠 Google Cloud 서비스 계정의 JSON 키 전체. 이 계정 이메일을 대시보드 **Account** 에 추가해야 함 |
+
+API는 새 항목을 만들 수 없으므로 첫 버전은 대시보드에서 직접 올리고 스토어 등록정보 · 개인정보 탭을 채워야 합니다.
+
 ## 개발
 
 렌더러 `src/render.ts` · `src/notebook.ts` 는 NotePDF에서 그대로 가져왔습니다. 암호화 `src/encrypt.ts` 는 NotePDF와 같은 `@cantoo/pdf-lib` 를 씁니다. 고친 뒤 번들을 다시 만듭니다.
@@ -79,4 +95,4 @@ npm run build   # extension/vendor/render.js · encrypt.js
 npm run pack    # ipynb-md-view.zip
 ```
 
-`extension/media` 의 테마 CSS와 강사 마크도 NotePDF의 `media` 에서 복사한 것입니다.
+`extension/media` 의 테마 CSS도 NotePDF의 `media` 에서 복사한 것입니다.

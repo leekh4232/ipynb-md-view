@@ -1,0 +1,94 @@
+name: Build and Publish
+
+# Runs only when the pushed commit message contains "build", like NotePDF.
+# The bump level comes from the same message: "major" / "minor", else patch.
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-publish:
+    if: contains(github.event.head_commit.message, 'build')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      HAS_CWS: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Bump version
+        id: pkg
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          msg=$(printf '%s' "$COMMIT_MSG" | tr '[:upper:]' '[:lower:]')
+          if echo "$msg" | grep -qw major; then
+            level=major
+          elif echo "$msg" | grep -qw minor; then
+            level=minor
+          else
+            level=patch
+          fi
+          echo "Bumping version ($level) from commit message: $COMMIT_MSG"
+          npm version "$level" --no-git-tag-version
+          version=$(node -p "require('./package.json').version")
+          node -e "const f='extension/manifest.json',fs=require('fs'),m=JSON.parse(fs.readFileSync(f));m.version='$version';fs.writeFileSync(f,JSON.stringify(m,null,2)+'\n')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build and pack
+        run: |
+          npm run pack
+          cp ipynb-md-view.zip "ipynb-md-view-${{ steps.pkg.outputs.version }}.zip"
+
+      - name: Upload zip artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ipynb-md-view-${{ steps.pkg.outputs.version }}
+          path: ipynb-md-view-${{ steps.pkg.outputs.version }}.zip
+          if-no-files-found: error
+
+      - name: Publish to Chrome Web Store
+        if: env.HAS_CWS == 'true'
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+        run: node scripts/publish-cws.mjs ipynb-md-view.zip
+
+      - name: Skip store publish
+        if: env.HAS_CWS != 'true'
+        run: echo "::warning::CWS_SERVICE_ACCOUNT_KEY is not set, so the Chrome Web Store step was skipped. The zip is still attached to the GitHub Release."
+
+      - name: Commit and tag version bump
+        run: |
+          git add package.json package-lock.json extension/manifest.json
+          git commit -m "chore: release v${{ steps.pkg.outputs.version }} [skip ci]"
+          git tag "v${{ steps.pkg.outputs.version }}"
+          git push origin HEAD:main
+          git push origin "v${{ steps.pkg.outputs.version }}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.pkg.outputs.version }}
+          name: v${{ steps.pkg.outputs.version }}
+          files: ipynb-md-view-${{ steps.pkg.outputs.version }}.zip
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
