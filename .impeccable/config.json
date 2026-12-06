@@ -32,6 +32,15 @@
         "value": "geist",
         "createdAt": "2026-12-06T07:29:59.771Z",
         "reason": "user asked to apply the Orca app design, which uses Geist"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "extension/media/page-themes/doc-styles.css"
+        ],
+        "createdAt": "2026-12-06T16:07:55.949Z",
+        "reason": "user confirmed: picked the Obsidian style from a preview that showed this left-bar rounded callout, which is Obsidian's own callout look"
       }
     ]
   }
