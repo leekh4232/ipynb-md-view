@@ -1,23 +1,26 @@
+/* Orca look: neutral greys, Geist, hairline borders. */
+@font-face { font-family: "Geist"; src: url("media/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; }
 :root {
-  --ink: #1c2333; --sub: #5a6478; --line: #dde1ea; --panel: #f7f8fb; --accent: #3b4cca; --teacher: #b7791f;
-  color-scheme: light;
+  --bg: #ffffff; --panel: #fafafa; --ink: #0a0a0a; --sub: #696969; --line: #e5e5e5; --input: #e5e5e5;
+  --primary: #171717; --primary-ink: #fafafa; --teacher: #dd7400; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ink: #e4e6ec; --sub: #a2aabb; --line: #262b36; --panel: #111319; --accent: #8c9cff; --teacher: #f0b44c; color-scheme: dark; }
-  body { background: #14171f; }
+  :root { --bg: #171717; --panel: #0a0a0a; --ink: #f0f0f0; --sub: #acacac; --line: rgba(255,255,255,.07); --input: rgba(255,255,255,.15);
+    --primary: #e5e5e5; --primary-ink: #171717; --teacher: #fcbb00; color-scheme: dark; }
 }
-body { width: 300px; margin: 0; padding: 14px; font: 13px/1.45 "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif; color: var(--ink); background: #fff; }
+body { width: 288px; margin: 0; padding: 12px; font: 13px/1.45 "Geist", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: var(--ink); background: var(--bg); }
 header { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
-header img { width: 34px; height: 34px; border-radius: 8px; }
-header b { display: block; font-size: 14px; }
+header img { width: 28px; height: 28px; border-radius: 6px; }
+header b { display: block; font-size: 13px; font-weight: 600; }
 small { display: block; color: var(--sub); font-size: 11.5px; }
-.open { width: 100%; height: 36px; margin-bottom: 8px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; }
-.row b { font-size: 13px; }
-input[type="checkbox"] { appearance: none; flex: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background-color .15s; margin: 0; }
-input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
-input[type="checkbox"]:checked { background: var(--accent); }
+.open { width: 100%; height: 32px; margin-bottom: 6px; border: 0; border-radius: 6px; background: var(--primary); color: var(--primary-ink); font: inherit; font-weight: 500; cursor: pointer; }
+.open:hover { opacity: .9; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; }
+.row b { font-size: 13px; font-weight: 500; }
+input[type="checkbox"] { appearance: none; flex: none; width: 28px; height: 16px; border-radius: 999px; background: var(--input); position: relative; cursor: pointer; transition: background-color .15s; margin: 0; }
+input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+input[type="checkbox"]:checked { background: var(--primary); }
 #teacherMode:checked { background: var(--teacher); }
-input[type="checkbox"]:checked::after { transform: translateX(14px); }
-.warn { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(183,121,31,.12); color: var(--ink); font-size: 12px; }
-.warn button { display: block; margin-top: 8px; padding: 6px 10px; border: 1px solid var(--teacher); border-radius: 7px; background: transparent; color: var(--teacher); font: inherit; font-weight: 700; cursor: pointer; }
+input[type="checkbox"]:checked::after { transform: translateX(12px); }
+.warn { margin-top: 10px; padding: 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--teacher) 40%, transparent); color: var(--ink); font-size: 12px; }
+.warn button { display: block; margin-top: 8px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
