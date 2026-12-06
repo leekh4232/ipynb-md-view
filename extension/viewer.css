@@ -470,7 +470,7 @@ body:not(.v-left-open) #v-left {
   font: inherit;
 }
 .v-search input::placeholder {
-  color: var(--v-faint);
+  color: var(--v-sub);
 }
 #v-toc {
   flex: 1;
