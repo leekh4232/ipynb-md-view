@@ -1,0 +1,38 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "extension/media/page-themes/indigo.css"
+        ],
+        "createdAt": "2026-12-06T07:25:33.446Z",
+        "reason": "NotePDF theme copied verbatim: user asked for the same theme as the notepdf extension"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "extension/media/page-themes/mdr-overrides.css"
+        ],
+        "createdAt": "2026-12-06T07:25:33.463Z",
+        "reason": "NotePDF theme copied verbatim: user asked for the same theme as the notepdf extension"
+      },
+      {
+        "rule": "overused-font",
+        "value": "helvetica",
+        "createdAt": "2026-12-06T07:25:33.481Z",
+        "reason": "NotePDF theme copied verbatim: user asked for the same theme as the notepdf extension"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-06T07:29:59.771Z",
+        "reason": "user asked to apply the Orca app design, which uses Geist"
+      }
+    ]
+  }
+}
