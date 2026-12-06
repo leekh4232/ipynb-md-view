@@ -18,7 +18,9 @@ export const DEFAULTS = {
   tocDepth: 6, // deepest heading level in the outline
   leftOpen: true, // outline sidebar
   rightOpen: true, // minimap
-  liveReload: true,
+  liveReload: true, // re-render when the file changes
+  watchDropped: true, // also watch files opened by drop or the file picker
+  watchImages: true, // also watch the image files a Markdown document links
   pollSeconds: 1,
   // notebook
   hideCodeCells: false,
@@ -89,7 +91,9 @@ export const SCHEMA = [
       { key: 'tocDepth', label: '목차에 보일 제목 수준', type: 'select', options: opts([[1, '1수준까지'], [2, '2수준까지'], [3, '3수준까지'], [4, '4수준까지'], [5, '5수준까지'], [6, '6수준까지 (전체)']]) },
       { key: 'leftOpen', label: '목차 사이드바 열기', type: 'toggle', help: '툴바 단추로 바꾼 상태도 여기에 저장됩니다' },
       { key: 'rightOpen', label: '미니맵 열기', type: 'toggle' },
-      { key: 'liveReload', label: '파일이 바뀌면 자동으로 다시 그리기', type: 'toggle' },
+      { key: 'liveReload', label: '파일이 바뀌면 자동으로 다시 그리기', type: 'toggle', help: '끄면 아래 두 감시도 함께 멈춥니다' },
+      { key: 'watchDropped', label: '끌어다 놓은 파일도 감시', type: 'toggle', help: '끌어다 놓거나 파일 열기로 연 파일도 바뀌면 다시 그립니다. 크롬이 파일 읽기 권한을 받아 둡니다' },
+      { key: 'watchImages', label: '그림 파일도 감시', type: 'toggle', help: '문서가 링크한 그림(png · jpg · svg 등)만 바뀌어도 다시 그립니다. 그림이 많으면 끄는 편이 가볍습니다' },
       { key: 'pollSeconds', label: '파일 확인 간격', type: 'number', min: 0.5, max: 10, step: 0.5, unit: '초' },
     ],
   },

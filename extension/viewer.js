@@ -24,6 +24,7 @@ let headings = [];
 let links = [];
 let current = -1;
 const imageCache = new Map(); // file URL -> blob URL
+const imageSigs = new Map(); // file URL -> size:sha1, to notice a changed image
 
 // ---------- settings ----------
 
@@ -200,7 +201,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   for (const [key, change] of Object.entries(changes)) settings[key] = 'newValue' in change ? change.newValue : DEFAULTS[key];
   applyAll();
   if (source && Object.keys(changes).some((k) => RENDER_KEYS.includes(k))) show(source, false);
-  if ('liveReload' in changes || 'pollSeconds' in changes) startPolling();
+  if (['liveReload', 'pollSeconds', 'watchDropped', 'watchImages'].some((k) => k in changes)) startPolling();
   refreshMinimap();
 });
 
@@ -238,13 +239,13 @@ async function openUrl(url) {
   }
 }
 
-function openLocalFile(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    stopPolling();
-    show({ name: file.name, kind: kindOf(file.name), text: String(reader.result) }, false);
-  };
-  reader.readAsText(file);
+// A file from a drop or the picker. With a file handle (watchDropped) it can
+// be read again later, so it is watched like a file:// URL.
+async function openLocalFile(file, handle = null) {
+  stopPolling();
+  const text = await file.text();
+  show({ name: file.name, kind: kindOf(file.name), text, handle, stamp: `${file.lastModified}:${file.size}` }, false);
+  startPolling();
 }
 
 function showEmpty(hint = '') {
@@ -261,7 +262,7 @@ function showEmpty(hint = '') {
 // ---------- rendering ----------
 
 function show(next, restoreScroll) {
-  const sameFile = source && next.url && source.url === next.url;
+  const sameFile = Boolean(source && ((next.url && source.url === next.url) || (next.handle && source.handle === next.handle)));
   const scroll = sameFile ? viewer.scrollTop : restoreScroll ? savedScroll(next.url) : 0;
   source = next;
   document.title = next.name;
@@ -270,7 +271,7 @@ function show(next, restoreScroll) {
   kind.hidden = false;
   kind.textContent = next.kind === 'ipynb' ? 'Notebook' : 'Markdown';
   kind.classList.toggle('is-md', next.kind === 'md');
-  $('v-live').hidden = !next.url;
+  updateLiveBadge();
 
   let meta = [];
   try {
@@ -413,7 +414,9 @@ async function resolveImages() {
     if (url.protocol !== 'file:') return;
     try {
       if (!imageCache.has(url.href)) {
-        imageCache.set(url.href, URL.createObjectURL(await readFileUrl(url.href, 'blob')));
+        const blob = await readFileUrl(url.href, 'blob');
+        imageCache.set(url.href, URL.createObjectURL(blob));
+        imageSigs.set(url.href, await blobSignature(blob));
       }
       img.src = imageCache.get(url.href);
       await img.decode().catch(() => {});
@@ -426,29 +429,107 @@ async function resolveImages() {
 
 // ---------- live reload ----------
 
+// Every pollSeconds the open file is read again (file:// URL by XHR, a
+// dropped or picked file through its handle) and, when watchImages is on, the
+// image files it links. A change re-renders in place.
 let poll = 0;
+let checking = false;
+
+function watching() {
+  if (!settings.liveReload || !source) return false;
+  return Boolean(source.url || (source.handle && settings.watchDropped));
+}
+
+function updateLiveBadge() {
+  $('v-live').hidden = !watching();
+}
+
 function startPolling() {
   stopPolling();
-  if (!settings.liveReload || !source?.url) return;
-  poll = setInterval(async () => {
-    if (!source?.url || document.hidden) return;
-    try {
-      const text = await readFileUrl(source.url);
-      if (text !== source.text) {
-        show({ ...source, text }, false);
-        const live = $('v-live');
-        live.classList.remove('is-flash');
-        void live.offsetWidth;
-        live.classList.add('is-flash');
-      }
-    } catch {
-      // the file may be mid-save; try again next time
-    }
-  }, Math.max(0.5, settings.pollSeconds) * 1000);
+  updateLiveBadge();
+  if (!watching()) return;
+  poll = setInterval(() => void checkOnce(), Math.max(0.5, settings.pollSeconds) * 1000);
 }
 function stopPolling() {
   clearInterval(poll);
 }
+
+async function checkOnce() {
+  if (checking || !watching() || document.hidden) return;
+  checking = true;
+  try {
+    const text = await readChanged();
+    if (text !== null && text !== source.text) {
+      show({ ...source, text }, false);
+      flashLive();
+    } else if (source.url && settings.watchImages && (await refreshChangedImages())) {
+      flashLive();
+    }
+  } catch {
+    // the file may be mid-save; try again next time
+  } finally {
+    checking = false;
+  }
+}
+
+// The file's text when it may have changed, else null.
+async function readChanged() {
+  if (source.url) return readFileUrl(source.url);
+  const file = await source.handle.getFile();
+  const stamp = `${file.lastModified}:${file.size}`;
+  if (stamp === source.stamp) return null;
+  source.stamp = stamp;
+  return file.text();
+}
+
+// Reads the linked images again; a changed one gets a new blob URL in the
+// document and the minimap. Returns whether any changed.
+async function refreshChangedImages() {
+  const urls = new Set();
+  for (const img of doc.querySelectorAll('img[data-src]')) {
+    try {
+      const url = new URL(img.dataset.src, source.url);
+      if (url.protocol === 'file:' && imageCache.has(url.href)) urls.add(url.href);
+    } catch {
+      // not a URL
+    }
+  }
+  let changed = false;
+  for (const href of urls) {
+    const blob = await readFileUrl(href, 'blob').catch(() => null);
+    if (!blob) continue;
+    const sig = await blobSignature(blob, imageSigs.get(href));
+    if (sig === imageSigs.get(href)) continue;
+    const old = imageCache.get(href);
+    const next = URL.createObjectURL(blob);
+    imageCache.set(href, next);
+    imageSigs.set(href, sig);
+    document.querySelectorAll(`img[src="${old}"]`).forEach((img) => (img.src = next));
+    URL.revokeObjectURL(old);
+    changed = true;
+  }
+  return changed;
+}
+
+// Size plus a SHA-1 of the bytes. The hash is skipped when the size alone
+// already differs from the previous signature.
+async function blobSignature(blob, previous = '') {
+  if (previous && !previous.startsWith(`${blob.size}:`)) return `${blob.size}:`;
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', await blob.arrayBuffer()));
+  return `${blob.size}:${Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function flashLive() {
+  const live = $('v-live');
+  live.classList.remove('is-flash');
+  void live.offsetWidth;
+  live.classList.add('is-flash');
+}
+
+// A tab in the background is not checked; look at once when it comes back.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void checkOnce();
+});
 
 function savedScroll(url) {
   try {
@@ -874,7 +955,21 @@ async function markDataUrl(mark) {
 
 $('v-file').addEventListener('change', (event) => {
   const file = event.target.files?.[0];
-  if (file) openLocalFile(file);
+  if (file) void openLocalFile(file);
+});
+// With watchDropped, the picker that hands out a file handle is used instead
+// of the plain file input, so the file can be read again when it changes.
+$('v-file').closest('label').addEventListener('click', async (event) => {
+  if (!settings.watchDropped || !window.showOpenFilePicker) return;
+  event.preventDefault();
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      types: [{ description: 'Notebook · Markdown', accept: { 'text/plain': ['.ipynb', '.md', '.markdown'] } }],
+    });
+    void openLocalFile(await handle.getFile(), handle);
+  } catch {
+    // cancelled
+  }
 });
 let dragDepth = 0;
 window.addEventListener('dragenter', (event) => {
@@ -890,9 +985,16 @@ window.addEventListener('drop', (event) => {
   event.preventDefault();
   dragDepth = 0;
   $('v-drop').classList.remove('is-over');
-  const file = [...(event.dataTransfer?.files ?? [])].find((f) => /\.(ipynb|md|markdown)$/i.test(f.name));
-  if (file) openLocalFile(file);
-  else toast('.ipynb 또는 .md 파일만 열 수 있습니다', true);
+  const files = [...(event.dataTransfer?.files ?? [])];
+  const index = files.findIndex((f) => /\.(ipynb|md|markdown)$/i.test(f.name));
+  if (index < 0) {
+    toast('.ipynb 또는 .md 파일만 열 수 있습니다', true);
+    return;
+  }
+  // The handle must be asked for while the drop event is still running.
+  const item = [...event.dataTransfer.items].filter((i) => i.kind === 'file')[index];
+  const pending = settings.watchDropped && item?.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : null;
+  void (async () => openLocalFile(files[index], (await pending) ?? null))();
 });
 
 // ---------- misc ----------
