@@ -35,6 +35,17 @@
       </button>
       <div class="v-menu v-theme-menu" id="v-theme-menu" role="menu" hidden></div>
     </div>
+    <div class="v-group" role="group" aria-label="본문 폭" id="v-width">
+      <button class="v-seg" data-width="normal" title="본문 폭: 기본" aria-pressed="true">
+        <svg viewBox="0 0 24 24"><path d="M4 4v16M20 4v16"/><rect x="9" y="7" width="6" height="10" rx="1"/></svg>
+      </button>
+      <button class="v-seg" data-width="wide" title="본문 폭: 와이드" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M4 4v16M20 4v16"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
+      </button>
+      <button class="v-seg" data-width="full" title="본문 폭: 가득 채움" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M4 4v16M20 4v16M7.5 12h9M10 9.5 7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/></svg>
+      </button>
+    </div>
     <div class="v-group" role="group" aria-label="글자 크기">
       <button class="v-seg" id="v-font-down" title="글자 작게">
         <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
@@ -72,6 +83,7 @@
   </label>
   <nav id="v-toc"></nav>
   <div class="v-side-foot" id="v-meta"></div>
+  <div class="v-resizer" id="v-left-resize" title="끌어서 폭 조절 · 두 번 누르면 기본 폭"></div>
 </aside>
 
 <main id="v-viewer">
@@ -97,6 +109,7 @@
     <div id="v-mm-content"></div>
     <div id="v-mm-view"></div>
   </div>
+  <div class="v-resizer" id="v-right-resize" title="끌어서 폭 조절 · 두 번 누르면 기본 폭"></div>
 </aside>
 
 <div id="v-toast" role="status" hidden></div>

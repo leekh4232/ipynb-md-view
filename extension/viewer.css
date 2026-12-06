@@ -353,7 +353,8 @@ button {
   opacity: 0.4;
   cursor: default;
 }
-.v-seg.is-on {
+.v-seg.is-on,
+.v-seg[aria-pressed="true"] {
   background: var(--v-bg);
   color: var(--v-ink);
   border-color: var(--v-line);
@@ -609,33 +610,124 @@ body:not(.v-left-open) #v-left {
   padding: 2px 8px 12px;
   scrollbar-width: thin;
 }
-#v-toc a {
-  display: block;
-  padding: 5px 8px 5px calc(8px + var(--depth, 0) * 14px);
+/* Tree rows: a 20px twist column per depth; the guide lines run through the
+   twist centres of the ancestors. */
+#v-toc .v-node {
+  --indent: 16px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 0 8px 0 calc(2px + var(--depth, 0) * var(--indent));
   margin: 1px 0;
   border-radius: 6px;
   color: var(--v-sub);
   text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+#v-toc .v-node::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 2px;
+  width: calc(var(--depth, 0) * var(--indent));
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 9.5px,
+    color-mix(in srgb, var(--v-sub) 28%, transparent) 9.5px 10.5px,
+    transparent 10.5px var(--indent)
+  );
+  pointer-events: none;
+}
+#v-toc .v-label {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+#v-toc .v-twist {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--v-faint);
   cursor: pointer;
 }
-#v-toc a[data-level="1"] {
-  color: var(--v-ink);
-  font-weight: 500;
-}
-#v-toc a:hover {
+#v-toc button.v-twist:hover {
   background: var(--v-hover);
   color: var(--v-ink);
 }
-#v-toc a.is-trail {
+#v-toc .v-twist svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s ease;
+}
+#v-toc .v-twist[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+#v-toc span.v-twist::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--v-line);
+}
+#v-toc .v-node[data-level="1"] {
+  color: var(--v-ink);
+  font-weight: 600;
+}
+#v-toc .v-node:hover {
+  background: var(--v-hover);
   color: var(--v-ink);
 }
-#v-toc a.is-current {
+#v-toc .v-node.is-trail {
+  color: var(--v-ink);
+}
+#v-toc .v-node.is-trail > .v-twist {
+  color: var(--v-sub);
+}
+#v-toc .v-node.is-current {
   background: var(--v-active);
   color: var(--v-ink);
   font-weight: 600;
+}
+#v-toc .v-node.is-current::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--v-primary);
+}
+#v-toc .v-node.is-current > span.v-twist::after {
+  background: var(--v-primary);
+}
+#v-toc.is-searching .v-node {
+  padding-left: 2px;
+}
+#v-toc.is-searching .v-node::before,
+#v-toc.is-searching .v-twist {
+  display: none;
+}
+#v-toc.is-searching .v-label {
+  padding-left: 8px;
 }
 #v-toc mark {
   background: color-mix(in srgb, var(--v-teacher) 30%, transparent);
@@ -933,4 +1025,59 @@ body:not(.v-right-open) #v-right {
   .jp-PageBreakBefore {
     break-before: page;
   }
+}
+
+/* ---- Sidebar resize handles ---- */
+.v-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+#v-left-resize {
+  right: -4px;
+}
+#v-right-resize {
+  left: -4px;
+}
+.v-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: transparent;
+  transition: background-color 0.12s;
+}
+.v-resizer:hover::after,
+body.v-resizing .v-resizer:active::after {
+  left: 2px;
+  width: 3px;
+  background: var(--v-ring);
+}
+body.v-resizing,
+body.v-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+body.v-resizing #v-viewer,
+body.v-resizing #v-left,
+body.v-resizing #v-right {
+  transition: none !important;
+}
+@media print {
+  .v-resizer {
+    display: none;
+  }
+}
+
+/* ---- Tables that fit: leading columns hug their text, the last column
+   takes the spare width (fitTables in viewer.js) ---- */
+.mdr-content table.v-fit :is(th, td):not(:last-child) {
+  width: 1%;
+  white-space: nowrap;
 }

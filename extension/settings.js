@@ -10,6 +10,8 @@ export const DEFAULTS = {
   codeFontSize: 16, // code cells and fenced blocks, px at the original size
   fontScale: 1, // the −/원본/+ buttons; 1 = baseFontSize
   docWidth: 860, // document column at the original size, px
+  widthMode: 'normal', // normal (docWidth) | wide (wideWidth) | full (the whole pane)
+  wideWidth: 1200,
   bodyFontFamily: '',
   codeFontFamily: '',
   showLineNumbers: 'auto', // auto | on | off
@@ -17,6 +19,8 @@ export const DEFAULTS = {
   tocDepth: 6, // deepest heading level in the outline
   leftOpen: true, // outline sidebar
   rightOpen: true, // minimap
+  leftWidth: 272, // outline sidebar width, dragged by its edge
+  rightWidth: 120, // minimap width
   liveReload: true, // re-render when the file changes
   watchDropped: true, // also watch files opened by drop or the file picker
   watchImages: true, // also watch the image files a Markdown document links
@@ -77,7 +81,9 @@ export const SCHEMA = [
       { key: 'theme', label: '기본 색상 테마', type: 'theme' },
       { key: 'baseFontSize', label: '기본 글자 크기', type: 'number', min: 10, max: 28, step: 1, unit: 'px', help: '문서의 모든 글자가 이 값에 비례합니다. 본문은 이 값의 0.875배(18px → 15.75px)입니다. PDF는 이보다 2px 작게(16px → 본문 14px) 만듭니다' },
       { key: 'codeFontSize', label: '코드 글자 크기', type: 'number', min: 9, max: 24, step: 0.5, unit: 'px', help: '노트북 코드 셀과 마크다운 코드 블록의 글자 크기. 글자 크기 −/+ 를 따르고, PDF는 이보다 2px 작게 만듭니다' },
-      { key: 'docWidth', label: '본문 최대 폭', type: 'number', min: 560, max: 1600, step: 20, unit: 'px', help: '화면에서 본문 줄의 최대 길이. 글자 크기 −/+ 를 누르면 함께 늘고 줄어듭니다' },
+      { key: 'docWidth', label: '기본 폭', type: 'number', min: 560, max: 1600, step: 20, unit: 'px', help: '본문 폭이 기본일 때 본문 줄의 최대 길이. 글자 크기 −/+ 를 누르면 함께 늘고 줄어듭니다' },
+      { key: 'widthMode', label: '본문 폭', type: 'select', options: opts([['normal', '기본'], ['wide', '와이드'], ['full', '가득 채움']]), help: '툴바의 폭 단추로 바꾼 값도 여기에 저장됩니다. PDF는 용지 폭을 따릅니다' },
+      { key: 'wideWidth', label: '와이드 폭', type: 'number', min: 800, max: 2400, step: 20, unit: 'px', help: '본문 폭을 와이드로 골랐을 때의 최대 폭' },
       { key: 'bodyFontFamily', label: '본문 글꼴', type: 'text', placeholder: '"Pretendard", "Noto Sans KR", sans-serif', help: 'CSS font-family 값. 비우면 테마 글꼴(Noto Sans KR)' },
       { key: 'codeFontFamily', label: '코드 글꼴', type: 'text', placeholder: '"JetBrains Mono", "D2Coding", monospace', help: '코드 셀 · 출력 · 인라인 코드의 글꼴. 비우면 테마 글꼴(D2Coding · Menlo)' },
       { key: 'showLineNumbers', label: '코드 줄 번호', type: 'select', options: opts([['auto', '테마 기본값'], ['on', '항상 표시'], ['off', '숨김']]) },

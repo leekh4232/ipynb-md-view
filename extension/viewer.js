@@ -62,13 +62,34 @@ const PDF_SHRINK = 2;
 function applyFont(scale, shrink = 0) {
   root.style.fontSize = `${(settings.baseFontSize - shrink) * scale}px`;
   root.style.setProperty('--v-code-size', `${(settings.codeFontSize - shrink) * scale}px`);
-  root.style.setProperty('--v-doc-w', `${Math.round(settings.docWidth * Math.min(scale, 1.6))}px`);
+  const width = { normal: settings.docWidth, wide: settings.wideWidth }[settings.widthMode];
+  root.style.setProperty('--v-doc-w', width ? `${Math.round(width * Math.min(scale, 1.6))}px` : '100%');
+  document.querySelectorAll('#v-width [data-width]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.width === settings.widthMode)));
   $('v-font-reset').textContent = scale === 1 ? '원본' : `${Math.round(scale * 100)}%`;
   $('v-font-down').disabled = scale <= FONT_STEPS[0];
   $('v-font-up').disabled = scale >= FONT_STEPS[FONT_STEPS.length - 1];
+  fitTables();
+}
+
+// A table that fits on one line per cell gets snug leading columns and a last
+// column that takes the spare width (.v-fit in viewer.css); a wider table
+// keeps the browser's automatic widths and wraps.
+function fitTables() {
+  doc.querySelectorAll('table').forEach((table) => {
+    table.classList.remove('v-fit');
+    const room = table.parentElement.clientWidth;
+    table.style.width = 'max-content';
+    table.style.maxWidth = 'none';
+    const natural = table.offsetWidth;
+    table.style.width = '';
+    table.style.maxWidth = '';
+    if (natural > 0 && natural <= room) table.classList.add('v-fit');
+  });
 }
 
 function applyPanels() {
+  root.style.setProperty('--v-left-w', `${settings.leftWidth}px`);
+  root.style.setProperty('--v-right-w', `${settings.rightWidth}px`);
   document.body.classList.toggle('v-left-open', settings.leftOpen);
   document.body.classList.toggle('v-right-open', settings.rightOpen);
   $('v-toggle-left').setAttribute('aria-pressed', String(settings.leftOpen));
@@ -174,6 +195,40 @@ function setFont(scale) {
   update({ fontScale: scale });
   keepPlace(() => applyFont(scale));
 }
+
+document.querySelectorAll('#v-width [data-width]').forEach((b) =>
+  b.addEventListener('click', () => {
+    update({ widthMode: b.dataset.width });
+    keepPlace(() => applyFont(settings.fontScale));
+  })
+);
+// Dragging a sidebar's inner edge sets its width; a double click resets it.
+const PANEL_LIMITS = { leftWidth: [180, 560], rightWidth: [80, 320] };
+function makeResizer(handle, key, fromLeft) {
+  handle.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add('v-resizing');
+    const [min, max] = PANEL_LIMITS[key];
+    const move = (e) => {
+      const width = Math.round(Math.min(max, Math.max(min, fromLeft ? e.clientX : window.innerWidth - e.clientX)));
+      settings[key] = width;
+      applyPanels();
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      document.body.classList.remove('v-resizing');
+      void saveSettings({ [key]: settings[key] });
+      refreshMinimap();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up, { once: true });
+    handle.addEventListener('pointercancel', up, { once: true });
+  });
+  handle.addEventListener('dblclick', () => update({ [key]: DEFAULTS[key] }));
+}
+makeResizer($('v-left-resize'), 'leftWidth', true);
+makeResizer($('v-right-resize'), 'rightWidth', false);
 
 $('v-toggle-left').addEventListener('click', () => {
   update({ leftOpen: !settings.leftOpen });
@@ -292,6 +347,7 @@ function show(next, restoreScroll) {
   $('v-pdf-lock').disabled = false;
 
   fixLinks();
+  fitTables();
   buildToc();
   viewer.scrollTop = scroll;
   onScroll();
@@ -531,20 +587,52 @@ function savedScroll(url) {
 
 // ---------- outline (left) ----------
 
+const CHEVRON = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+let parents = []; // index of each heading's parent heading, -1 at the top
+const folded = new Set(); // headings whose children are hidden
+
 function buildToc() {
   toc.textContent = '';
   current = -1;
+  folded.clear();
   const levels = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].slice(0, settings.tocDepth).join(', ');
   headings = source ? [...doc.querySelectorAll(levels)].filter((h) => h.textContent.trim()) : [];
   const minLevel = headings.reduce((m, h) => Math.min(m, Number(h.tagName[1])), 6);
-  links = headings.map((h) => {
+  const stack = [];
+  parents = headings.map((h) => {
+    const level = Number(h.tagName[1]);
+    while (stack.length && Number(headings[stack[stack.length - 1]].tagName[1]) >= level) stack.pop();
+    const parent = stack.length ? stack[stack.length - 1] : -1;
+    stack.push(headings.indexOf(h));
+    return parent;
+  });
+  links = headings.map((h, i) => {
     const level = Number(h.tagName[1]);
     const a = document.createElement('a');
-    a.textContent = h.textContent.trim();
-    a.title = a.textContent;
+    a.className = 'v-node';
+    a.title = h.textContent.trim();
     a.dataset.level = String(level - minLevel + 1);
     a.dataset.depth = String(level - minLevel);
-    a.style.setProperty('--depth', String(level - minLevel));
+    a.style.setProperty('--depth', a.dataset.depth);
+    const hasChildren = parents.includes(i);
+    const twist = document.createElement(hasChildren ? 'button' : 'span');
+    twist.className = 'v-twist';
+    if (hasChildren) {
+      twist.innerHTML = CHEVRON;
+      twist.title = '접기/펴기';
+      twist.setAttribute('aria-expanded', 'true');
+      twist.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (folded.has(i)) folded.delete(i);
+        else folded.add(i);
+        twist.setAttribute('aria-expanded', String(!folded.has(i)));
+        applyFilter();
+      });
+    }
+    const label = document.createElement('span');
+    label.className = 'v-label';
+    label.textContent = a.title;
+    a.append(twist, label);
     a.addEventListener('click', () => scrollToElement(h));
     toc.appendChild(a);
     return a;
@@ -559,19 +647,28 @@ function buildToc() {
   applyFilter();
 }
 
+function isFolded(i) {
+  for (let p = parents[i]; p >= 0; p = parents[p]) if (folded.has(p)) return true;
+  return false;
+}
+
+// A search shows the matching headings flat; otherwise folded branches hide.
 function applyFilter() {
   const query = filter.value.trim().toLowerCase();
+  toc.classList.toggle('is-searching', Boolean(query));
   links.forEach((a, i) => {
-    const text = headings[i].textContent.trim();
+    const label = a.querySelector('.v-label');
+    const text = a.title;
     const at = query ? text.toLowerCase().indexOf(query) : -1;
-    a.hidden = Boolean(query) && at < 0;
-    a.style.setProperty('--depth', query ? '0' : a.dataset.depth);
+    a.hidden = query ? at < 0 : isFolded(i);
     if (at >= 0) {
-      a.innerHTML = `${escapeHtml(text.slice(0, at))}<mark>${escapeHtml(text.slice(at, at + query.length))}</mark>${escapeHtml(text.slice(at + query.length))}`;
+      label.innerHTML = `${escapeHtml(text.slice(0, at))}<mark>${escapeHtml(text.slice(at, at + query.length))}</mark>${escapeHtml(text.slice(at + query.length))}`;
     } else {
-      a.textContent = text;
+      label.textContent = text;
     }
   });
+  current = -1;
+  markCurrent();
 }
 filter.addEventListener('input', applyFilter);
 filter.addEventListener('keydown', (event) => {
@@ -586,7 +683,7 @@ filter.addEventListener('keydown', (event) => {
 
 function scrollToElement(el) {
   const top = el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + viewer.scrollTop;
-  viewer.scrollTo({ top: Math.max(0, top - 16), behavior: 'smooth' });
+  viewer.scrollTo({ top: Math.max(0, top - 16), behavior: 'instant' });
   el.classList.remove('v-flash-target');
   void el.offsetWidth;
   el.classList.add('v-flash-target');
@@ -614,19 +711,25 @@ function markCurrent() {
   if (index === current) return;
   current = index;
   links.forEach((a) => a.classList.remove('is-current', 'is-trail'));
-  links[index].classList.add('is-current');
-  let level = Number(headings[index].tagName[1]);
-  for (let i = index - 1; i >= 0 && level > 1; i--) {
-    const l = Number(headings[i].tagName[1]);
-    if (l < level) {
-      links[i].classList.add('is-trail');
-      level = l;
-    }
-  }
-  const a = links[index];
-  if (!a.hidden && (a.offsetTop < toc.scrollTop + 8 || a.offsetTop + a.offsetHeight > toc.scrollTop + toc.clientHeight - 8)) {
-    toc.scrollTo({ top: a.offsetTop - toc.clientHeight / 3, behavior: 'smooth' });
-  }
+  // Inside a folded branch, the visible ancestor stands in for the heading.
+  let shown = index;
+  while (links[shown].hidden && parents[shown] >= 0 && !filter.value.trim()) shown = parents[shown];
+  links[shown].classList.add('is-current');
+  for (let p = parents[shown]; p >= 0; p = parents[p]) links[p].classList.add('is-trail');
+  keepInView(links[shown]);
+}
+
+// Scrolls the outline only as far as needed to keep the current row inside
+// the middle half of the panel, so it follows the page instead of jumping.
+function keepInView(a) {
+  if (a.hidden) return;
+  const box = toc.getBoundingClientRect();
+  const row = a.getBoundingClientRect();
+  const band = toc.clientHeight / 4;
+  let delta = 0;
+  if (row.top < box.top + band) delta = row.top - (box.top + band);
+  else if (row.bottom > box.bottom - band) delta = row.bottom - (box.bottom - band);
+  if (delta) toc.scrollBy({ top: delta, behavior: Math.abs(delta) > toc.clientHeight / 2 ? 'auto' : 'smooth' });
 }
 
 // ---------- minimap (right) ----------
@@ -735,7 +838,10 @@ viewer.addEventListener('scroll', () => {
 let resizeTimer = 0;
 new ResizeObserver(() => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(refreshMinimap, 120);
+  resizeTimer = setTimeout(() => {
+    fitTables();
+    refreshMinimap();
+  }, 120);
 }).observe(viewer);
 
 // ---------- PDF ----------
