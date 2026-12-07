@@ -1,4 +1,4 @@
-import { marked } from 'marked';
+import { marked, Token, Tokens } from 'marked';
 import hljs from 'highlight.js';
 import markdownLanguage from 'highlight.js/lib/languages/markdown';
 import {
@@ -52,6 +52,7 @@ marked.use({
         return {
           type: 'looseStrong',
           raw: match[0],
+          text: match[1],
           tokens: this.lexer.inlineTokens(match[1]),
         };
       },
@@ -78,6 +79,8 @@ export interface RenderOptions {
   excludeCellTags?: string[];
   // Cells carrying any of these tags start a new page (.jp-PageBreakBefore).
   breakBeforeTags?: string[];
+  // Markdown cells say where their text sits in the cell source (parseMapped).
+  sourceMap?: boolean;
 }
 
 export function renderNotebook(nb: Notebook, options: RenderOptions = {}): string {
@@ -87,10 +90,12 @@ export function renderNotebook(nb: Notebook, options: RenderOptions = {}): strin
     'python';
 
   const cellsHtml = nb.cells
-    .filter((cell) => !hasAnyTag(cell, options.excludeCellTags))
-    .map((cell) =>
-      renderCell(cell, language, options, hasAnyTag(cell, options.breakBeforeTags) ? ' jp-PageBreakBefore' : '')
+    .map((cell, index) =>
+      hasAnyTag(cell, options.excludeCellTags)
+        ? null
+        : renderCell(cell, index, language, options, hasAnyTag(cell, options.breakBeforeTags) ? ' jp-PageBreakBefore' : '')
     )
+    .filter((html) => html !== null)
     .join('\n');
   return `<div class="jp-Notebook">\n${cellsHtml}\n</div>`;
 }
@@ -108,9 +113,16 @@ function hasAnyTag(cell: Cell, tags: string[] | undefined): boolean {
 // With sourceLines (the preview), each top-level block carries the 0-based
 // source lines it came from as data-line / data-line-end, so a double click
 // can open the file there. The PDF leaves them out.
-export function renderMarkdown(source: string, options: { sourceLines?: boolean } = {}): string {
-  const text = stripFrontMatter(source, options.sourceLines);
-  const cell = markdownCellHtml(options.sourceLines ? parseWithLines(text) : (marked.parse(text) as string));
+// With sourceMap (the viewer), the text carries its offsets in the file so a
+// selection can be marked up in the source (parseMapped).
+export function renderMarkdown(source: string, options: { sourceLines?: boolean; sourceMap?: boolean } = {}): string {
+  const text = stripFrontMatter(source, options.sourceLines || options.sourceMap);
+  const html = options.sourceMap
+    ? parseMapped(text, lineEnds(source))
+    : options.sourceLines
+      ? parseWithLines(text)
+      : (marked.parse(text) as string);
+  const cell = markdownCellHtml(html);
   return `<div class="jp-Notebook">\n${cell}\n</div>`;
 }
 
@@ -129,6 +141,182 @@ function parseWithLines(source: string): string {
       return html.replace(/^(\s*<[a-zA-Z][\w-]*)/, `$1 data-line="${start}" data-line-end="${end}"`);
     })
     .join('');
+}
+
+// ---- Source map ----
+// parseMapped renders Markdown like marked.parse and also writes into the HTML
+// where each piece of text sits in the source, so the viewer can wrap a
+// selection in <b> / <i> / <u> / <mark> tags in the file itself:
+//   <!--t:12,40-->text    a text run; the source offset where each of its lines starts
+//   <!--a:12,19-->        before a code span or an escaped character; its whole source range
+//   <b data-o="12,15">    an inline b / i / u / mark opening tag's source range
+//   <!--x:30,34--></b>    and the closing tag's
+// Comments are used because they change neither the text nor what CSS matches.
+
+// A piece of the lexed text and, for each of its lines, the source offset
+// where that line ends. Lines are tracked by their end because the lexer only
+// ever rewrites the start of a line (tabs to spaces, "> " and list indents).
+interface Mapped {
+  text: string;
+  ends: number[];
+}
+
+let inRawTag = false; // inside <code>, <script>, ...: the text there is raw HTML
+
+function lineEnds(source: string): number[] {
+  const ends: number[] = [];
+  for (const match of source.matchAll(/\r?\n/g)) {
+    ends.push(match.index ?? 0);
+  }
+  ends.push(source.length);
+  return ends;
+}
+
+// What Lexer.blockTokens does to its input before it cuts it into tokens.
+function expandTabs(text: string): string {
+  return text.replace(/^( *)(\t+)/gm, (_, leading: string, tabs: string) => leading + '    '.repeat(tabs.length));
+}
+
+function parseMapped(text: string, ends: number[]): string {
+  const tokens = marked.lexer(text);
+  const lexed = expandTabs(text.replace(/\r\n|\r/g, '\n'));
+  if (lexed.split('\n').length === ends.length) {
+    inRawTag = false;
+    mapTokens(tokens, { text: lexed, ends });
+  }
+  return marked.parser(tokens);
+}
+
+const lineBreaks = (text: string): number => text.split('\n').length - 1;
+const trailing = (line: string): number => line.length - line.trimEnd().length;
+
+// `text` as it stands in parent.text at `index`, which is on parent line `line`.
+function part(parent: Mapped, line: number, index: number, text: string): Mapped {
+  const ends: number[] = [];
+  let at = index;
+  for (const piece of text.split('\n')) {
+    at += piece.length;
+    const lineEnd = parent.text.indexOf('\n', at);
+    ends.push(parent.ends[line++] - ((lineEnd < 0 ? parent.text.length : lineEnd) - at));
+    at++;
+  }
+  return { text, ends };
+}
+
+// `text` found inside m.text, such as the words between a pair of **.
+function inside(m: Mapped, text: string): Mapped | undefined {
+  const at = m.text.indexOf(text);
+  return at < 0 ? undefined : part(m, lineBreaks(m.text.slice(0, at)), at, text);
+}
+
+// `text` is m.text with the start of each line cut off (a quote's "> ", a list
+// item's bullet and indent), so the lines still end at the same place.
+function unprefixed(m: Mapped, text: string): Mapped | undefined {
+  const outer = m.text.split('\n');
+  const lines = text.split('\n');
+  if (lines.length > outer.length) {
+    return undefined;
+  }
+  return { text, ends: lines.map((line, k) => m.ends[k] - trailing(outer[k]) + trailing(line)) };
+}
+
+// The raw text of sibling tokens adds up to the text they were cut from. The
+// one exception is a run of text lines the lexer merged into one token: its
+// raw gains a line break per merge, so its text is matched instead.
+function mapTokens(tokens: Token[], parent: Mapped): void {
+  let index = 0;
+  let line = 0;
+  for (const token of tokens) {
+    const text = (token as Tokens.Generic).text;
+    const found = parent.text.startsWith(token.raw, index)
+      ? token.raw
+      : typeof text === 'string' && text && parent.text.startsWith(text, index)
+        ? text
+        : undefined;
+    if (found === undefined) {
+      return; // it does not add up here: the rest stays unmapped
+    }
+    mapToken(token, part(parent, line, index, found));
+    line += lineBreaks(found);
+    index += found.length;
+    while (found !== token.raw && parent.text[index] === '\n') {
+      line++;
+      index++;
+    }
+  }
+}
+
+const RAW_TAG = /^<(\/?)(?:pre|code|kbd|script|style|textarea)[\s>]/i;
+const MARK_OPEN = /^<(?:b|i|u|mark)(?:\s[^>]*)?>$/i;
+const MARK_CLOSE = /^<\/(?:b|i|u|mark)\s*>$/i;
+
+function mapToken(token: Token, m: Mapped): void {
+  const lines = m.text.split('\n');
+  const start = m.ends[0] - lines[0].length;
+  const end = m.ends[m.ends.length - 1];
+  switch (token.type) {
+    case 'list':
+      mapTokens((token as Tokens.List).items, m);
+      return;
+    case 'blockquote':
+    case 'list_item': {
+      const inner = unprefixed(m, expandTabs((token as Tokens.Blockquote).text));
+      if (inner) {
+        mapTokens(token.tokens ?? [], inner);
+      }
+      return;
+    }
+    case 'table': {
+      const table = token as Tokens.Table;
+      // Raw line 0 is the header, line 1 the delimiter row, then one per row.
+      let lineStart = 0;
+      lines.forEach((line, k) => {
+        let column = 0;
+        for (const cell of (k === 0 ? table.header : table.rows[k - 2]) ?? []) {
+          const at = line.indexOf(cell.text, column);
+          if (at < 0) {
+            break;
+          }
+          mapTokens(cell.tokens, part(m, k, lineStart + at, cell.text));
+          column = at + cell.text.length;
+        }
+        lineStart += line.length + 1;
+      });
+      return;
+    }
+    case 'html': {
+      const html = token as Tokens.HTML | Tokens.Tag;
+      if (html.block) {
+        return;
+      }
+      const raw = RAW_TAG.exec(html.raw);
+      if (raw) {
+        inRawTag = !raw[1];
+      } else if (MARK_OPEN.test(html.raw)) {
+        html.text = html.raw.replace(/>$/, ` data-o="${start},${end}">`);
+      } else if (MARK_CLOSE.test(html.raw)) {
+        html.text = `<!--x:${start},${end}-->${html.raw}`;
+      }
+      return;
+    }
+    case 'escape':
+    case 'codespan':
+      if (!inRawTag) {
+        (token as Tokens.Codespan).text = `<!--a:${start},${end}-->${(token as Tokens.Codespan).text}`;
+      }
+      return;
+    default: {
+      const inline = token as Tokens.Generic;
+      if (inline.tokens) {
+        const inner = typeof inline.text === 'string' ? inside(m, inline.text) : undefined;
+        if (inner) {
+          mapTokens(inline.tokens, inner);
+        }
+      } else if (token.type === 'text' && !inRawTag) {
+        inline.text = `<!--t:${lines.map((line, k) => m.ends[k] - line.length).join(',')}-->${inline.text}`;
+      }
+    }
+  }
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -191,8 +379,8 @@ function frontMatterEnd(lines: string[], start: number, atHead: boolean): number
   return -1;
 }
 
-function markdownCellHtml(html: string, cls = ''): string {
-  return `<div class="jp-Cell jp-MarkdownCell${cls}"><div class="jp-Cell-inputWrapper"><div class="markdown-body">${markFeedbackQuotes(html)}</div></div></div>`;
+function markdownCellHtml(html: string, cls = '', attrs = ''): string {
+  return `<div class="jp-Cell jp-MarkdownCell${cls}"${attrs}><div class="jp-Cell-inputWrapper"><div class="markdown-body">${markFeedbackQuotes(html)}</div></div></div>`;
 }
 
 // Feedback documents wrap each note in "<!-- feedback round=1 kind=note -->"
@@ -204,10 +392,10 @@ function markFeedbackQuotes(html: string): string {
   return html.replace(FEEDBACK_QUOTE, '$1<blockquote class="feedback feedback-$2"$3>');
 }
 
-function renderCell(cell: Cell, language: string, options: RenderOptions, cls: string): string {
+function renderCell(cell: Cell, index: number, language: string, options: RenderOptions, cls: string): string {
   switch (cell.cell_type) {
     case 'markdown':
-      return renderMarkdownCell(cell, cls);
+      return renderMarkdownCell(cell, index, options, cls);
     case 'code':
       return renderCodeCell(cell, language, options, cls);
     case 'raw':
@@ -217,12 +405,14 @@ function renderCell(cell: Cell, language: string, options: RenderOptions, cls: s
   }
 }
 
-function renderMarkdownCell(cell: MarkdownCell, cls: string): string {
-  let html = marked.parse(joinSource(cell.source)) as string;
+// With sourceMap the cell also carries its index in the notebook (data-cell).
+function renderMarkdownCell(cell: MarkdownCell, index: number, options: RenderOptions, cls: string): string {
+  const source = joinSource(cell.source);
+  let html = options.sourceMap ? parseMapped(source, lineEnds(source)) : (marked.parse(source) as string);
   if (cell.attachments) {
     html = resolveAttachments(html, cell.attachments);
   }
-  return markdownCellHtml(html, cls);
+  return markdownCellHtml(html, cls, options.sourceMap ? ` data-cell="${index}"` : '');
 }
 
 // ![x](attachment:name) refers to an image stored base64-encoded in the cell.

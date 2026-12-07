@@ -111,6 +111,20 @@
       <p class="v-hint" id="v-hint"></p>
     </div>
   </section>
+  <div id="v-marker" role="toolbar" aria-label="텍스트 강조" hidden>
+    <button data-tag="b" title="굵게" aria-pressed="false"><b>B</b></button>
+    <button data-tag="i" title="기울임" aria-pressed="false"><i>I</i></button>
+    <button data-tag="u" title="밑줄" aria-pressed="false"><u>U</u></button>
+    <span class="v-marker-sep"></span>
+    <button data-tag="mark" data-color="yellow" title="형광펜: 노랑" aria-pressed="false"><span class="v-hl"></span></button>
+    <button data-tag="mark" data-color="green" title="형광펜: 초록" aria-pressed="false"><span class="v-hl"></span></button>
+    <button data-tag="mark" data-color="blue" title="형광펜: 파랑" aria-pressed="false"><span class="v-hl"></span></button>
+    <button data-tag="mark" data-color="pink" title="형광펜: 분홍" aria-pressed="false"><span class="v-hl"></span></button>
+    <span class="v-marker-sep"></span>
+    <button id="v-marker-clear" title="강조 지우기">
+      <svg viewBox="0 0 24 24"><path d="M20 20H9.5L4 14.5a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l5.5 5.5a2 2 0 0 1 0 2.8L12 20"/><path d="M8.5 8.5l7 7"/></svg>
+    </button>
+  </div>
 </main>
 
 <aside id="v-right">
@@ -122,7 +136,7 @@
 </aside>
 
 <div id="v-toast" role="status" hidden></div>
-<dialog id="v-pw">
+<dialog id="v-pw" class="v-dialog">
   <form method="dialog" id="v-pw-form">
     <h3>PDF 비밀번호</h3>
     <p id="v-pw-desc">이 비밀번호를 알아야 PDF를 열 수 있습니다. 인쇄·복사·편집은 막고 메모와 양식 입력만 허용합니다</p>
@@ -136,6 +150,16 @@
     <div class="v-pw-actions">
       <button type="button" class="v-ghost" id="v-pw-cancel">취소</button>
       <button type="submit" class="v-primary">PDF 만들기</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="v-grant" class="v-dialog">
+  <form method="dialog">
+    <h3>원본 파일 고르기</h3>
+    <p>강조는 원본 파일에 태그로 저장됩니다. 크롬은 주소로 연 파일에 바로 쓸 수 없어서, 이 탭에서 처음 한 번만 <b id="v-grant-name"></b> 파일을 직접 골라 주셔야 합니다. 고른 기록은 브라우저에 남기지 않습니다</p>
+    <div class="v-pw-actions">
+      <button value="" class="v-ghost">취소</button>
+      <button value="ok" class="v-primary">파일 고르기</button>
     </div>
   </form>
 </dialog>

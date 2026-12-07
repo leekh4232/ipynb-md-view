@@ -457,7 +457,7 @@ button {
   opacity: 0.4;
   cursor: default;
 }
-#v-pw {
+.v-dialog {
   width: min(360px, calc(100% - 32px));
   padding: 0;
   border: 1px solid var(--v-floating-border);
@@ -467,18 +467,18 @@ button {
   box-shadow: var(--v-shadow);
   font: 14px/1.5 var(--v-ui-font);
 }
-#v-pw::backdrop {
+.v-dialog::backdrop {
   background: rgba(0, 0, 0, 0.4);
 }
-#v-pw form {
+.v-dialog form {
   padding: 18px;
 }
-#v-pw h3 {
+.v-dialog h3 {
   margin: 0 0 4px;
   font-size: 16px;
   font-weight: 600;
 }
-#v-pw p {
+.v-dialog p {
   margin: 0 0 14px;
   color: var(--v-sub);
   font-size: 13px;
@@ -536,6 +536,78 @@ button {
 }
 .v-ghost:hover {
   background: var(--v-hover);
+}
+
+/* ---- Text marks: the toolbar over a selection (it scrolls with the page) ---- */
+#v-marker {
+  position: absolute;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--v-floating-border);
+  border-radius: var(--v-radius);
+  background: var(--v-surface);
+  box-shadow: var(--v-shadow);
+  font: 14px/1 var(--v-ui-font);
+  user-select: none;
+  animation: v-pop 0.12s ease-out;
+}
+#v-marker button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v-ink);
+  font: inherit;
+  cursor: pointer;
+}
+#v-marker button:hover {
+  background: var(--v-hover);
+}
+#v-marker button[aria-pressed="true"] {
+  background: var(--v-active);
+  box-shadow: inset 0 0 0 1px var(--v-ring);
+}
+#v-marker button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+#v-marker svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.v-hl {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+[data-color="yellow"] .v-hl { background: #fff07e; }
+[data-color="green"] .v-hl { background: #b9f0c2; }
+[data-color="blue"] .v-hl { background: #b3daff; }
+[data-color="pink"] .v-hl { background: #ffc2dc; }
+.v-marker-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--v-line);
+}
+/* The highlighter prints as it shows. */
+.mdr-content mark {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 /* ---- Reading progress ---- */
@@ -1028,6 +1100,7 @@ body:not(.v-right-open) #v-right {
   #v-right,
   #v-empty,
   #v-toast,
+  #v-marker,
   #v-busy {
     display: none !important;
   }

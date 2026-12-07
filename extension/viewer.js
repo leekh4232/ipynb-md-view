@@ -342,6 +342,7 @@ function showEmpty(hint = '') {
 // ---------- rendering ----------
 
 function show(next, restoreScroll) {
+  closeMarker();
   const sameFile = Boolean(source && ((next.url && source.url === next.url) || (next.handle && source.handle === next.handle)));
   const scroll = sameFile ? viewer.scrollTop : restoreScroll ? savedScroll(next.url) : 0;
   source = next;
@@ -358,7 +359,9 @@ function show(next, restoreScroll) {
     let html;
     if (next.kind === 'ipynb') {
       const nb = JSON.parse(next.text);
+      notebook = nb;
       html = renderNotebook(nb, {
+        sourceMap: true,
         hideCodeCells: settings.hideCodeCells,
         hideOutputs: settings.hideOutputs,
         excludeCellTags: splitTags(settings.excludeCellTags),
@@ -366,7 +369,7 @@ function show(next, restoreScroll) {
       });
       meta = notebookMeta(nb);
     } else {
-      html = renderMarkdown(next.text);
+      html = renderMarkdown(next.text, { sourceMap: true });
       meta = markdownMeta(next.text);
     }
     doc.replaceChildren(holdImages(html));
@@ -1076,6 +1079,392 @@ window.addEventListener('drop', (event) => {
   const pending = settings.watchDropped && item?.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : null;
   void (async () => openLocalFile(files[index], (await pending) ?? null))();
 });
+
+// ---------- text marks ----------
+
+// Bold, italic, underline and highlighter for dragged text. A mark is written
+// into the file itself, as a <b> / <i> / <u> / <mark> tag around the text, so
+// it shows in any Markdown viewer and the browser keeps nothing about it. The
+// renderer's source map (parseMapped in src/render.ts) says where each piece
+// of text sits in the Markdown. Code cells and outputs have no Markdown source
+// and cannot be marked.
+const marker = $('v-marker');
+const MARK_TAGS = 'b[data-o], i[data-o], u[data-o], mark[data-o]';
+const HL = { yellow: '', green: '#b9f0c2', blue: '#b3daff', pink: '#ffc2dc' };
+const BLOCKS = 'p, li, td, th, dd, dt, h1, h2, h3, h4, h5, h6, summary';
+let notebook = null; // the parsed .ipynb on screen
+let picked = null; // the selection the toolbar acts on: { range, units, covered }
+let saving = false;
+
+// The Markdown a node was rendered from: the file, or its notebook cell.
+function markdownOf(node) {
+  if (source.kind === 'md') return { cell: -1, text: source.text };
+  const cell = Number(node.parentElement.closest('[data-cell]')?.dataset.cell ?? -1);
+  const text = notebook?.cells[cell]?.source ?? '';
+  return { cell, text: Array.isArray(text) ? text.join('') : text };
+}
+
+// The selected text as units that can be wrapped in the source: a text run
+// (the part selected, without the spaces around it), or a whole code span or
+// escaped character. `a` and `b` are the unit's offsets in its Markdown.
+function pick(range) {
+  const root = range.commonAncestorContainer;
+  const nodes = [];
+  if (root.nodeType === Node.TEXT_NODE) {
+    nodes.push(root);
+  } else {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) if (range.intersectsNode(walker.currentNode)) nodes.push(walker.currentNode);
+  }
+  const units = [];
+  const covered = new Map(); // text node -> whether all of it is selected
+  const add = (node, top, cell, a, b) => units.push({ node, cell, a, b, parent: top.parentElement, block: top.parentElement.closest(BLOCKS) });
+  for (const node of nodes) {
+    const from = node === range.startContainer ? range.startOffset : 0;
+    const to = node === range.endContainer ? range.endOffset : node.length;
+    if (from >= to) continue;
+    covered.set(node, from === 0 && to === node.length);
+    const note = node.previousSibling;
+    if (note?.nodeType !== Node.COMMENT_NODE || !/^[ta]:/.test(note.data)) continue;
+    const at = note.data.slice(2).split(',').map(Number);
+    const { cell, text } = markdownOf(node);
+    if (note.data[0] === 'a') {
+      add(node, node.parentElement.tagName === 'CODE' ? node.parentElement : node, cell, at[0], at[1]);
+      continue;
+    }
+    const part = node.data.slice(from, to);
+    const start = from + part.length - part.trimStart().length;
+    const end = to - (part.length - part.trimEnd().length);
+    if (start >= end) continue;
+    const offset = (index) => {
+      const lines = node.data.slice(0, index).split('\n');
+      return at[lines.length - 1] + lines[lines.length - 1].length;
+    };
+    // What is on screen must be what is in the file; "&amp;" shown as "&" is not.
+    let index = start;
+    const same = node.data.slice(start, end).split('\n').every((line) => {
+      const ok = text.startsWith(line, offset(index));
+      index += line.length + 1;
+      return ok;
+    });
+    if (same) add(node, node, cell, offset(start), offset(end));
+  }
+  return { range, units, covered };
+}
+
+// The stretches to wrap, each within one element so the tags nest properly:
+// from a unit to the last one in the same block that shares its parent.
+// "a **b** c" becomes one piece; "a **b" becomes two.
+function pieces(units) {
+  const out = [];
+  for (let i = 0; i < units.length; ) {
+    let last = i;
+    for (let k = i; k < units.length && units[k].block === units[i].block; k++) if (units[k].parent === units[i].parent) last = k;
+    out.push({ cell: units[i].cell, a: units[i].a, b: units[last].b });
+    i = last + 1;
+  }
+  return out;
+}
+
+function holder(node, tag) {
+  const el = node.parentElement.closest(`${tag}[data-o]`);
+  return el && doc.contains(el) ? el : null;
+}
+
+function colorOf(el) {
+  const hex = /background(?:-color)?\s*:\s*(#[0-9a-f]+)/i.exec(el.getAttribute('style') ?? '')?.[1].toLowerCase() ?? '';
+  return Object.keys(HL).find((name) => HL[name] === hex) ?? 'other';
+}
+
+// Whether all of the selection already has the mark.
+function isOn(tag, color) {
+  return picked.units.every((unit) => {
+    const el = holder(unit.node, tag);
+    return el && (tag !== 'mark' || colorOf(el) === color);
+  });
+}
+
+// The file's new text for a toolbar button: the mark goes on, or comes off
+// when the whole selection has it. No tag: every mark on the selection goes.
+function marked(tag, color) {
+  const { units, covered } = picked;
+  const edits = []; // { cell, at, cut } or { cell, at, add }
+  let gone;
+  if (!tag) {
+    gone = units.flatMap((unit) => {
+      const all = [];
+      for (let el = unit.node.parentElement.closest(MARK_TAGS); el && doc.contains(el); el = el.parentElement.closest(MARK_TAGS)) all.push(el);
+      return all;
+    });
+  } else if (isOn(tag, color)) {
+    gone = units.map((unit) => holder(unit.node, tag));
+  } else {
+    // The same mark lying wholly inside the selection is replaced.
+    gone = [...doc.querySelectorAll(`${tag}[data-o]`)].filter((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let any = false;
+      while (walker.nextNode()) {
+        if (!covered.get(walker.currentNode)) return false;
+        any = true;
+      }
+      return any;
+    });
+    const open = tag === 'mark' && HL[color] ? `<mark style="background-color:${HL[color]}">` : `<${tag}>`;
+    const todo = units.filter((unit) => {
+      const el = holder(unit.node, tag);
+      return !el || gone.includes(el) || (tag === 'mark' && colorOf(el) !== color);
+    });
+    for (const { cell, a, b } of pieces(todo)) edits.push({ cell, at: a, add: open }, { cell, at: b, add: `</${tag}>` });
+  }
+  for (const el of new Set(gone)) {
+    const { cell, text } = markdownOf(el);
+    const [a, b] = el.dataset.o.split(',').map(Number);
+    if (!new RegExp(`^<${el.tagName}[\\s>]`, 'i').test(text.slice(a, b))) continue;
+    edits.push({ cell, at: a, cut: b - a });
+    const close = el.lastChild?.nodeType === Node.COMMENT_NODE && /^x:(\d+),(\d+)$/.exec(el.lastChild.data);
+    if (close && new RegExp(`^</${el.tagName}\\s*>$`, 'i').test(text.slice(close[1], close[2]))) {
+      edits.push({ cell, at: Number(close[1]), cut: close[2] - close[1] });
+    }
+  }
+  if (edits.length === 0) return null;
+  if (source.kind === 'md') return edited(source.text, edits);
+  // A notebook: only the source of the cells that changed is rewritten, from
+  // the last cell so the earlier ones stay where they are in the file.
+  let json = source.text;
+  for (const cell of [...new Set(edits.map((edit) => edit.cell))].sort((p, q) => q - p)) {
+    const span = cellSourceSpan(json, cell);
+    if (!span) return null;
+    const lines = notebook.cells[cell].source;
+    const text = edited(Array.isArray(lines) ? lines.join('') : lines, edits.filter((edit) => edit.cell === cell));
+    json = json.slice(0, span[0]) + sourceLiteral(json.slice(span[0], span[1]), text) + json.slice(span[1]);
+  }
+  return json;
+}
+
+// Applies the edits from the end, so the offsets before each one stay true.
+// At one offset a cut goes first, then the insert made last: a piece's
+// opening tag goes in before the closing tag of the piece that ends there.
+function edited(text, edits) {
+  const order = edits.map((edit, n) => ({ ...edit, n })).sort((p, q) => q.at - p.at || (p.cut ? 0 : 1) - (q.cut ? 0 : 1) || q.n - p.n);
+  for (const { at, cut = 0, add = '' } of order) text = text.slice(0, at) + add + text.slice(at + cut);
+  return text;
+}
+
+// Where cells[index].source stands in the notebook's JSON text, as [start,
+// end), so only that value is replaced and the rest of the file keeps its
+// exact bytes. The text has already been through JSON.parse.
+function cellSourceSpan(json, index) {
+  let i = 0;
+  let span = null;
+  const space = () => {
+    while (/\s/.test(json[i])) i++;
+  };
+  const string = () => {
+    const start = i++;
+    while (json[i] !== '"') i += json[i] === '\\' ? 2 : 1;
+    return JSON.parse(json.slice(start, ++i));
+  };
+  const skip = () => {
+    if (json[i] === '"') string();
+    else if (json[i] === '{') object(skip);
+    else if (json[i] === '[') array(skip);
+    else while (!/[,\]}\s]/.test(json[i])) i++;
+  };
+  // Calls each(key) / each(n) with i at the start of the value; each consumes it.
+  const object = (each) => {
+    i++;
+    for (space(); json[i] !== '}'; space()) {
+      if (json[i] === ',') {
+        i++;
+        space();
+      }
+      const key = string();
+      space();
+      i++; // the colon
+      space();
+      each(key);
+    }
+    i++;
+  };
+  const array = (each) => {
+    i++;
+    let n = 0;
+    for (space(); json[i] !== ']'; space()) {
+      if (json[i] === ',') {
+        i++;
+        space();
+      }
+      each(n++);
+    }
+    i++;
+  };
+  space();
+  object((key) => {
+    if (key !== 'cells') return skip();
+    array((n) => {
+      if (n !== index) return skip();
+      object((name) => {
+        const start = i;
+        skip();
+        if (name === 'source') span = [start, i];
+      });
+    });
+  });
+  return span;
+}
+
+// The cell source as JSON in the shape it had: one string, or a list of
+// lines with the same indentation.
+function sourceLiteral(was, text) {
+  if (!was.startsWith('[')) return JSON.stringify(text);
+  const lines = text.split(/(?<=\n)/).map((line) => JSON.stringify(line));
+  const indent = /\n[ \t]*(?=")/.exec(was)?.[0];
+  if (indent === undefined) return `[${lines.join(', ')}]`;
+  return `[${lines.map((line) => indent + line).join(',')}${/\n[ \t]*(?=\]$)/.exec(was)?.[0] ?? ''}]`;
+}
+
+// A file opened by its file:// URL has no handle to write through, so the
+// user picks it once in this tab. The handle is kept in memory only.
+async function sourceHandle() {
+  if (source.handle) return source.handle;
+  const dialog = $('v-grant');
+  $('v-grant-name').textContent = source.name;
+  dialog.returnValue = '';
+  dialog.showModal();
+  await new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+  if (dialog.returnValue !== 'ok') return null;
+  let handle;
+  try {
+    [handle] = await window.showOpenFilePicker({
+      types: [{ description: 'Notebook · Markdown', accept: { 'text/plain': ['.ipynb', '.md', '.markdown'] } }],
+    });
+  } catch {
+    return null; // cancelled
+  }
+  const file = await handle.getFile();
+  if (file.name !== source.name || (await file.text()) !== source.text) {
+    toast(`지금 보고 있는 ${source.name} 파일이 아닙니다. 같은 파일을 골라 주세요`, true);
+    return null;
+  }
+  source.handle = handle;
+  return handle;
+}
+
+// Writes the file's new text. False when it was not written.
+async function writeSource(text) {
+  try {
+    const handle = await sourceHandle();
+    if (!handle) return false;
+    if ((await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
+      toast('쓰기를 허용하지 않아 원본에 저장하지 못했습니다', true);
+      return false;
+    }
+    const file = await handle.getFile();
+    if ((await file.text()) !== source.text) {
+      toast('파일이 그사이 바뀌었습니다. 다시 그린 뒤에 강조해 주세요', true);
+      void checkOnce();
+      return false;
+    }
+    // file.text() drops a byte order mark; it is put back.
+    const head = new Uint8Array(await file.slice(0, 3).arrayBuffer());
+    const bom = head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf ? '﻿' : '';
+    const out = await handle.createWritable();
+    await out.write(bom + text);
+    await out.close();
+    return true;
+  } catch (error) {
+    // Chrome asks for write access only right after a click; picking the
+    // file can use that click up.
+    if (['NotAllowedError', 'SecurityError'].includes(error?.name)) toast('쓰기 허용이 필요합니다. 강조 단추를 한 번 더 눌러 주세요', true);
+    else toast(`원본에 저장하지 못했습니다: ${error?.message ?? error}`, true);
+    return false;
+  }
+}
+
+// Characters of document text before a point, and the selection put back
+// from two such counts: marks change the tags, never the text.
+function textBefore(node, offset) {
+  const range = document.createRange();
+  range.selectNodeContents(doc);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+function selectText(start, end) {
+  const range = document.createRange();
+  const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+  let seen = 0;
+  let begun = false;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!begun && start < seen + node.length) {
+      range.setStart(node, start - seen);
+      begun = true;
+    }
+    if (begun && end <= seen + node.length) {
+      range.setEnd(node, end - seen);
+      break;
+    }
+    seen += node.length;
+  }
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+}
+
+// Shows the toolbar over the selection when some of it can be marked.
+function openMarker() {
+  const selection = getSelection();
+  const range = selection.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+  picked = range && source && doc.contains(range.commonAncestorContainer) ? pick(range) : null;
+  if (!picked?.units.length) return closeMarker();
+  marker.querySelectorAll('[data-tag]').forEach((b) => b.setAttribute('aria-pressed', String(isOn(b.dataset.tag, b.dataset.color))));
+  $('v-marker-clear').disabled = !picked.units.some((unit) => unit.node.parentElement.closest(MARK_TAGS));
+  marker.hidden = false;
+  // Above the selection; below it when there is no room; inside the viewer.
+  const frame = viewer.getBoundingClientRect();
+  const box = range.getBoundingClientRect();
+  const height = marker.offsetHeight;
+  let top = box.top - frame.top - height - 8;
+  if (top < 4) top = Math.max(4, Math.min(box.bottom - frame.top + 8, viewer.clientHeight - height - 8));
+  const left = box.left - frame.left + box.width / 2 - marker.offsetWidth / 2;
+  marker.style.top = `${top + viewer.scrollTop}px`;
+  marker.style.left = `${Math.max(8, Math.min(left, viewer.clientWidth - marker.offsetWidth - 8)) + viewer.scrollLeft}px`;
+}
+
+function closeMarker() {
+  picked = null;
+  marker.hidden = true;
+}
+
+marker.addEventListener('mousedown', (event) => event.preventDefault()); // keeps the selection
+marker.addEventListener('click', async (event) => {
+  const button = event.target.closest('button');
+  if (!button || !picked || saving) return;
+  const text = marked(button.dataset.tag, button.dataset.color);
+  if (text === null) return;
+  const { range } = picked;
+  const start = textBefore(range.startContainer, range.startOffset);
+  const end = textBefore(range.endContainer, range.endOffset);
+  saving = true;
+  const written = await writeSource(text);
+  saving = false;
+  if (!written) return;
+  show({ ...source, text }, false);
+  selectText(start, end);
+  openMarker();
+});
+// After a drag the toolbar opens on the selection; a click on a mark selects it.
+document.addEventListener('mouseup', (event) => {
+  if (marker.contains(event.target) || event.target.closest?.('dialog')) return;
+  setTimeout(() => {
+    const el = getSelection().isCollapsed && event.target.closest?.(MARK_TAGS);
+    if (el && doc.contains(el)) getSelection().selectAllChildren(el);
+    openMarker();
+  });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMarker();
+});
+window.addEventListener('resize', closeMarker);
 
 // ---------- misc ----------
 
