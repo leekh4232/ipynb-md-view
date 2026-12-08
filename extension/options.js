@@ -7,6 +7,10 @@ const form = document.getElementById('form');
 const nav = document.getElementById('nav');
 let settings = await loadSettings();
 
+const manifest = chrome.runtime.getManifest();
+document.getElementById('about-version').textContent = `v${manifest.version}`;
+document.getElementById('about-desc').textContent = manifest.description;
+
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function control(field) {

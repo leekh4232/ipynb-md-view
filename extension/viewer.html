@@ -74,7 +74,7 @@
     <button class="v-icon" id="v-options" title="환경 설정">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
-    <button class="v-icon" id="v-toggle-right" title="미니맵 열기/닫기" aria-pressed="true">
+    <button class="v-icon" id="v-toggle-right" title="미니맵 · 북마크 열기/닫기" aria-pressed="true">
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></svg>
     </button>
   </div>
@@ -128,10 +128,15 @@
 </main>
 
 <aside id="v-right">
-  <div id="v-minimap">
+  <div class="v-tabs" role="tablist" aria-label="오른쪽 사이드바">
+    <button role="tab" data-tab="minimap" aria-selected="true" aria-controls="v-minimap">미니맵</button>
+    <button role="tab" data-tab="bookmarks" aria-selected="false" aria-controls="v-bookmarks">북마크<span class="v-count" id="v-bm-count">0</span></button>
+  </div>
+  <div id="v-minimap" role="tabpanel">
     <div id="v-mm-content"></div>
     <div id="v-mm-view"></div>
   </div>
+  <nav id="v-bookmarks" role="tabpanel" hidden></nav>
   <div class="v-resizer" id="v-right-resize" title="끌어서 폭 조절 · 두 번 누르면 기본 폭"></div>
 </aside>
 

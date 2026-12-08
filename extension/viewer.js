@@ -14,6 +14,7 @@ const filter = $('v-toc-filter');
 const minimap = $('v-minimap');
 const mmContent = $('v-mm-content');
 const mmView = $('v-mm-view');
+const bookmarks = $('v-bookmarks');
 
 const FONT_STEPS = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.75, 2];
 const RUNNING = "color:#909090;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;";
@@ -97,7 +98,12 @@ function fitTables() {
 
 function applyPanels() {
   root.style.setProperty('--v-left-w', `${settings.leftWidth}px`);
-  root.style.setProperty('--v-right-w', `${settings.rightWidth}px`);
+  // The bookmark list needs more room than the minimap's narrowest widths.
+  const onBookmarks = settings.rightTab === 'bookmarks';
+  root.style.setProperty('--v-right-w', `${onBookmarks ? Math.max(settings.rightWidth, BOOKMARKS_MIN_WIDTH) : settings.rightWidth}px`);
+  minimap.hidden = onBookmarks;
+  bookmarks.hidden = !onBookmarks;
+  document.querySelectorAll('#v-right [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === settings.rightTab)));
   document.body.classList.toggle('v-left-open', settings.leftOpen);
   document.body.classList.toggle('v-right-open', settings.rightOpen);
   $('v-toggle-left').setAttribute('aria-pressed', String(settings.leftOpen));
@@ -238,6 +244,7 @@ document.querySelectorAll('#v-width [data-width]').forEach((b) =>
 );
 // Dragging a sidebar's inner edge sets its width; a double click resets it.
 const PANEL_LIMITS = { leftWidth: [180, 560], rightWidth: [80, 320] };
+const BOOKMARKS_MIN_WIDTH = 220;
 function makeResizer(handle, key, fromLeft) {
   handle.addEventListener('pointerdown', (event) => {
     event.preventDefault();
@@ -272,6 +279,13 @@ $('v-toggle-right').addEventListener('click', () => {
   update({ rightOpen: !settings.rightOpen });
   keepPlace(applyPanels);
 });
+document.querySelectorAll('#v-right [data-tab]').forEach((b) =>
+  b.addEventListener('click', () => {
+    if (b.dataset.tab === settings.rightTab) return;
+    update({ rightTab: b.dataset.tab });
+    keepPlace(applyPanels);
+  })
+);
 
 // The popup changes the same settings.
 // Settings that change what is rendered, not only how it looks.
@@ -336,6 +350,7 @@ function showEmpty(hint = '') {
   $('v-pdf').disabled = true;
   $('v-pdf-lock').disabled = true;
   buildToc();
+  buildBookmarks();
   refreshMinimap();
 }
 
@@ -386,6 +401,7 @@ function show(next, restoreScroll) {
   fixLinks();
   fitTables();
   buildToc();
+  buildBookmarks();
   viewer.scrollTop = scroll;
   onScroll();
   refreshMinimap();
@@ -776,9 +792,10 @@ let mmOffset = 0;
 
 // A scaled copy of the document. Rebuilt after each render and layout change.
 function refreshMinimap() {
-  if (!source || !settings.rightOpen) {
+  if (!source || !settings.rightOpen || settings.rightTab !== 'minimap') {
     mmContent.textContent = '';
     mmView.hidden = true;
+    mmScale = 0;
     return;
   }
   const width = doc.offsetWidth;
@@ -847,6 +864,71 @@ minimap.addEventListener('pointerdown', (event) => {
 minimap.addEventListener('wheel', (event) => {
   viewer.scrollTop += event.deltaY;
 }, { passive: true });
+
+// ---------- bookmarks (right) ----------
+
+// Every highlighter mark in the document, in reading order. One drag across
+// bold or linked text leaves several <mark> tags side by side; marks of one
+// colour with nothing but spaces between them, in one block, are one bookmark.
+function buildBookmarks() {
+  bookmarks.textContent = '';
+  const items = []; // { first, last, block, color, text }
+  for (const mark of source ? doc.querySelectorAll('mark') : []) {
+    const text = mark.textContent.trim();
+    if (!text) continue;
+    const block = mark.closest(BLOCKS);
+    const color = getComputedStyle(mark).backgroundColor;
+    const prev = items[items.length - 1];
+    if (prev && prev.block === block && prev.color === color) {
+      const gap = document.createRange();
+      gap.setStartAfter(prev.last);
+      gap.setEndBefore(mark);
+      if (!gap.toString().trim()) {
+        prev.text += gap.toString() + mark.textContent;
+        prev.last = mark;
+        continue;
+      }
+    }
+    items.push({ first: mark, last: mark, block, color, text: mark.textContent });
+  }
+  $('v-bm-count').textContent = String(items.length);
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'v-toc-empty';
+    empty.textContent = source ? '형광펜으로 강조한 곳이 없습니다. 본문 글자를 끌어 형광펜을 고르면 여기에 모입니다' : '문서를 열면 북마크가 보입니다';
+    bookmarks.appendChild(empty);
+    return;
+  }
+  for (const item of items) {
+    const a = document.createElement('a');
+    a.className = 'v-bm';
+    a.style.setProperty('--bm-color', item.color);
+    const label = document.createElement('span');
+    label.className = 'v-bm-text';
+    label.textContent = item.text.replace(/\s+/g, ' ').trim();
+    a.title = label.textContent;
+    a.appendChild(label);
+    // The section the mark sits in, for context.
+    const heading = headings.findLast((h) => h.compareDocumentPosition(item.first) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (heading && !heading.contains(item.first)) {
+      const where = document.createElement('span');
+      where.className = 'v-bm-where';
+      where.textContent = heading.textContent.trim();
+      a.appendChild(where);
+    }
+    a.addEventListener('click', () => scrollToMark(item.first));
+    bookmarks.appendChild(a);
+  }
+}
+
+// Puts the mark a third of the way down the viewer and rings it for a moment.
+function scrollToMark(mark) {
+  const top = mark.getBoundingClientRect().top - viewer.getBoundingClientRect().top + viewer.scrollTop;
+  viewer.scrollTo({ top: Math.max(0, top - viewer.clientHeight / 3), behavior: 'instant' });
+  mark.classList.remove('v-flash-mark');
+  void mark.offsetWidth;
+  mark.classList.add('v-flash-mark');
+}
 
 // ---------- scrolling ----------
 
